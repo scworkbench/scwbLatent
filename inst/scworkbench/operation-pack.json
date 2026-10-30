@@ -348,6 +348,382 @@
       },
       "replay_equivalence": {"space": "exact_canonical_value",
         "union_summary": "exact_canonical_value"}
+    },
+    {
+      "name": "scvi_project",
+      "qualified_name": "scwblatent::scvi_project",
+      "title": "Frozen scVI query",
+      "description": "Infer disjoint query cells through an authenticated scVI model without adaptation; return latent coordinates.",
+      "runner": ".latent_scvi_project",
+      "inputs": [
+        {
+          "name": "query_matrix",
+          "kind": "matrix",
+          "required": true,
+          "alignment": "cell_and_feature_ordered"
+        },
+        {
+          "name": "model",
+          "kind": "model_ref",
+          "required": true,
+          "alignment": "model_linked"
+        }
+      ],
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "space_id_out": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 256
+          },
+          "batch_key": {
+            "type": "null",
+            "default": null
+          },
+          "use_gpu": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          },
+          "pickle_execution_trust": {
+            "type": "string",
+            "enum": [
+              "operator_verified_source_v1"
+            ]
+          },
+          "query_batch_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "default": 128
+          },
+          "sampling_seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 1
+          }
+        },
+        "required": [
+          "space_id_out",
+          "pickle_execution_trust"
+        ],
+        "additionalProperties": false
+      },
+      "typed_slice_reads": [
+        {
+          "name": "query_chunks",
+          "input": "query_matrix",
+          "reader": "read_typed_slices",
+          "kind": "matrix",
+          "supported_axes": [
+            "cells"
+          ],
+          "chunk_axis": "cells",
+          "chunk_size_parameter": "chunk_size",
+          "call_discipline": "ordered_partition_exactly_once",
+          "empty_selection_policy": "reject",
+          "duplicate_policy": "reject",
+          "selection": {
+            "cells": {
+              "policy": "effective_input_axis_v1"
+            },
+            "features": {
+              "policy": "effective_input_axis_v1"
+            }
+          },
+          "value_policy": "nonnegative_integer_v1"
+        }
+      ],
+      "self_linked_contained_model_reads": [
+        {
+          "name": "fitted_model",
+          "input": "model",
+          "reader": "read_self_linked_contained_model_payload",
+          "allowed_models": [
+            {
+              "engine": "scvi",
+              "model_type": "scvi_train"
+            }
+          ],
+          "linkage_policy": "authenticated_existing_source_and_cell_linkage_v1",
+          "maximum_file_count": 32,
+          "maximum_total_bytes": 1073741824,
+          "call_discipline": "exactly_once"
+        }
+      ],
+      "publication_policies": [
+        {
+          "output": "space",
+          "policy": "authenticated_add_or_replace_v1",
+          "target_kind": "space",
+          "target_id_parameter": "space_id_out",
+          "overwrite_parameter": "overwrite",
+          "transaction_scope": "promotion_group_v1"
+        }
+      ],
+      "dimension_policies": [
+        {
+          "output": "projection_summary",
+          "policy": "data_dependent_table_v1"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "space",
+          "category": "materialization",
+          "kind": "space",
+          "storage_profile": "space_file_backed_hdf5_v1",
+          "allocated_id_key": "scvi_project_space_id",
+          "required": true,
+          "promotion_group": "project",
+          "materialized_by_terminals": [
+            "projection_summary"
+          ]
+        },
+        {
+          "name": "projection_summary",
+          "category": "terminal_artifact",
+          "kind": "obs_table",
+          "storage_profile": "terminal_primitive_v1",
+          "allocated_id_key": "scvi_project_summary_id",
+          "required": true,
+          "promotion_group": "project",
+          "table_type": "scvi_project_summary"
+        }
+      ],
+      "dependencies": [
+        {
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
+        }
+      ],
+      "promotion_closure": {
+        "projection_summary": [
+          "projection_summary",
+          "space"
+        ]
+      },
+      "replay_equivalence": {
+        "space": "exact_canonical_value",
+        "projection_summary": "exact_canonical_value"
+      }
+    },
+    {
+      "name": "scvi_project_decode",
+      "qualified_name": "scwblatent::scvi_project_decode",
+      "title": "Frozen scVI query and normalized decode",
+      "description": "Infer disjoint query cells through an authenticated scVI model without adaptation; return latent coordinates and posterior-mean normalized expression over the complete fitted feature universe.",
+      "runner": ".latent_scvi_project_decode",
+      "inputs": [
+        {
+          "name": "query_matrix",
+          "kind": "matrix",
+          "required": true,
+          "alignment": "cell_and_feature_ordered"
+        },
+        {
+          "name": "model",
+          "kind": "model_ref",
+          "required": true,
+          "alignment": "model_linked"
+        }
+      ],
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "space_id_out": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 256
+          },
+          "batch_key": {
+            "type": "null",
+            "default": null
+          },
+          "use_gpu": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          },
+          "pickle_execution_trust": {
+            "type": "string",
+            "enum": [
+              "operator_verified_source_v1"
+            ]
+          },
+          "query_batch_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "default": 128
+          },
+          "sampling_seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 1
+          },
+          "posterior_samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 20
+          }
+        },
+        "required": [
+          "space_id_out",
+          "pickle_execution_trust"
+        ],
+        "additionalProperties": false
+      },
+      "typed_slice_reads": [
+        {
+          "name": "query_chunks",
+          "input": "query_matrix",
+          "reader": "read_typed_slices",
+          "kind": "matrix",
+          "supported_axes": [
+            "cells"
+          ],
+          "chunk_axis": "cells",
+          "chunk_size_parameter": "chunk_size",
+          "call_discipline": "ordered_partition_exactly_once",
+          "empty_selection_policy": "reject",
+          "duplicate_policy": "reject",
+          "selection": {
+            "cells": {
+              "policy": "effective_input_axis_v1"
+            },
+            "features": {
+              "policy": "effective_input_axis_v1"
+            }
+          },
+          "value_policy": "nonnegative_integer_v1"
+        }
+      ],
+      "self_linked_contained_model_reads": [
+        {
+          "name": "fitted_model",
+          "input": "model",
+          "reader": "read_self_linked_contained_model_payload",
+          "allowed_models": [
+            {
+              "engine": "scvi",
+              "model_type": "scvi_train"
+            }
+          ],
+          "linkage_policy": "authenticated_existing_source_and_cell_linkage_v1",
+          "maximum_file_count": 32,
+          "maximum_total_bytes": 1073741824,
+          "call_discipline": "exactly_once"
+        }
+      ],
+      "publication_policies": [
+        {
+          "output": "space",
+          "policy": "authenticated_add_or_replace_v1",
+          "target_kind": "space",
+          "target_id_parameter": "space_id_out",
+          "overwrite_parameter": "overwrite",
+          "transaction_scope": "promotion_group_v1"
+        }
+      ],
+      "dimension_policies": [
+        {
+          "output": "projection_summary",
+          "policy": "data_dependent_table_v1"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "space",
+          "category": "materialization",
+          "kind": "space",
+          "storage_profile": "space_file_backed_hdf5_v1",
+          "allocated_id_key": "scvi_project_decode_space_id",
+          "required": true,
+          "promotion_group": "project",
+          "materialized_by_terminals": [
+            "projection_summary"
+          ]
+        },
+        {
+          "name": "normalized_expression",
+          "category": "materialization",
+          "kind": "matrix",
+          "storage_profile": "matrix_ordinary_v1",
+          "allocated_id_key": "scvi_decoded_matrix_id",
+          "required": true,
+          "promotion_group": "project",
+          "materialized_by_terminals": [
+            "projection_summary"
+          ]
+        },
+        {
+          "name": "projection_summary",
+          "category": "terminal_artifact",
+          "kind": "obs_table",
+          "storage_profile": "terminal_primitive_v1",
+          "allocated_id_key": "scvi_project_decode_summary_id",
+          "required": true,
+          "promotion_group": "project",
+          "table_type": "scvi_project_summary"
+        }
+      ],
+      "dependencies": [
+        {
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
+        }
+      ],
+      "promotion_closure": {
+        "projection_summary": [
+          "normalized_expression",
+          "projection_summary",
+          "space"
+        ]
+      },
+      "replay_equivalence": {
+        "space": "exact_canonical_value",
+        "projection_summary": "exact_canonical_value",
+        "normalized_expression": "exact_canonical_value"
+      }
     }
   ]
 }

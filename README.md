@@ -98,3 +98,43 @@ The script requires exactly one scheduler-visible GPU and runs unbatched and
 `sample_id`-batched synthetic count fits through the public operation. It
 promotes model and summary outputs, finalizes, reopens, and validates the
 recipient. It does not run the Honeybee experiment.
+
+## Development candidate: frozen scVI query
+
+`scwblatent::scvi_project` uses the existing authenticated matrix-trained model
+read to encode disjoint query cells without refitting. Its companion
+`scwblatent::scvi_project_decode` performs the same query and additionally emits
+posterior-mean normalized expression as a feature-major matrix. Both declarations
+share one runner and private helper. ABI-v3 materialization outputs are required,
+so decoding is selected by operation rather than an optional output flag.
+
+Both require a retained `scvi_train` model, `query_matrix`, `space_id_out`, and
+`pickle_execution_trust="operator_verified_source_v1"`. Only CPU inference of
+models trained without batch/label/covariate fields is supported in this first
+interface. Features must match the fitted order exactly, query/fitted cells must
+be disjoint, and query cells must have positive library sums. There is no query
+adaptation or category expansion and no `load_query_data` fallback.
+
+`query_batch_size` bounds model batches (1–512, default 128); `chunk_size` bounds
+authenticated input staging (default 256). `sampling_seed` fixes the sampling
+stream. Decoding defaults to `posterior_samples=20`: sequential single-sample
+`get_normalized_expression` calls at `library_size=1`, accumulated in float64.
+The normalized values sum to one over all fitted input genes. No gene subset or
+batch transformation is used and no log transform is applied. A downstream
+transform must compute `log1p(10000 * mean_rho)`, not mean logged draws. The exact
+sampling order is part of this policy: a single vectorized n_samples=20 call or
+a different query-batch size need not return identical Monte Carlo values.
+
+Input chunks are reassembled as one sparse AnnData. Latent output, complete mean
+expression and one decoded draw are materialized; the method is not out of
+core. It avoids retaining a posterior-samples × cells × genes tensor. The tiny
+CPU checks do not qualify GPU execution or large datasets.
+
+**Current integration limit:** the ordinary matrix writer accepts the decoded
+primitive, but promotion at the pinned core fails because it has no registered
+staged matrix. The existing fragment publication path registers matrices with a
+hard-coded log-normalization layer. Until the generic publication contract is
+resolved, `scvi_project_decode` is an incomplete development interface and must
+not be used as an accepted durable decoded-expression operation. Latent-only
+projection and private decoder numeric checks are qualified separately; their
+status does not imply full decode integration passed.

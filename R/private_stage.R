@@ -78,7 +78,7 @@
 .latent_private_compute <- function(request, stage, staged,
     script_name = "peakvi_private.py") {
   python <- .latent_runtime$python
-  method <- if (identical(script_name, "scvi_private.py")) "scVI" else "PeakVI"
+  method <- if (script_name %in% c("scvi_private.py", "scvi_query_private.py")) "scVI" else "PeakVI"
   if (!nzchar(as.character(python %||% "")[1]) ||
       !file.exists(python)) .latent_fail(
         paste(method, "interpreter disappeared before execution"))

@@ -35,6 +35,8 @@ register_operation_pack <- function() {
     system.file("scworkbench", "operation-pack.json",
       package = "scwbLatent"),
     list(`scwblatent::scvi_train` = .latent_scvi_train,
+      `scwblatent::scvi_project` = .latent_scvi_project,
+      `scwblatent::scvi_project_decode` = .latent_scvi_project_decode,
       `scwblatent::peakvi_fit` = .latent_peakvi_fit,
       `scwblatent::peakvi_project` = .latent_peakvi_project,
       `scwblatent::model_bound_latent_union` =
