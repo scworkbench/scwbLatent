@@ -75,15 +75,25 @@
         any(abs(colSums(values) - 1) > 2e-5))
       .latent_fail("scVI normalized expression has invalid axes or scale")
     dimnames(values) <- list(features, cells)
-    writers$write_matrix("normalized_expression", structure(list(
-      kind = "matrix", values = values, dimensions = as.integer(dim(values)),
-      feature_id = features, cell_id = cells,
-      storage_profile = "matrix_ordinary_v1",
-      meta = list(source = "scvi_project_decode", units = "relative_expression",
-        library_size = 1, feature_denominator = "complete_fitted_feature_axis",
-        posterior_samples = request$posterior_samples,
-        sampling_seed = request$sampling_seed,
-        posterior_policy = response$posterior_policy)), class = "wb_primitive"))
+    # Query grants were consumed by staging. Publish the owned decoder array
+    # in the issued source-fragment order without rereading any source chunk.
+    handle <- writers$open_matrix_fragments("normalized_expression")
+    for (source in handle$source_fragments) {
+      ids <- cells[seq.int(source$cell_start, length.out = source$cell_count)]
+      for (part in scworkbench::wb_partition_axis(ids, params$chunk_size)) {
+        handle$write_fragment(source$ordinal, values[, part, drop = FALSE],
+          features, part)
+      }
+    }
+    handle$finish(semantic_metadata = list(
+      matrix_layer_semantics_v1 = scworkbench::wb_matrix_layer_semantics(
+        "relative_expression"),
+      source = "scvi_project_decode", units = "relative_expression",
+      library_size = 1, feature_denominator = "complete_fitted_feature_axis",
+      posterior_samples = request$posterior_samples,
+      sampling_seed = request$sampling_seed,
+      posterior_policy = response$posterior_policy,
+      description = "Posterior-mean normalized scVI expression over the fitted feature axis; no log transform"))
   }
   writers$write_terminal_primitive("projection_summary",
     scworkbench::wb_prim_obs_table(data.frame(
@@ -93,7 +103,9 @@
       n_latent = ncol(computed$values), transformation = "transfer_without_refit",
       model_load_method = response$model_load_method,
       model_state_unchanged = TRUE, model_files_unchanged = TRUE,
-      decoded = decode, query_batch_size = request$query_batch_size,
+      decoded = decode,
+      normalized_matrix_id = if (decode) params$output_matrix_id else "",
+      query_batch_size = request$query_batch_size,
       max_input_chunk_cells = as.integer(params$chunk_size),
       posterior_samples = if (decode) request$posterior_samples else 0L,
       sampling_seed = request$sampling_seed,

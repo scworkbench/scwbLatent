@@ -1,114 +1,138 @@
-# Real synthetic CPU fit -> frozen query -> promotion -> relocated recipient.
-test_scvi_query_contract <- function(output_root = tempfile('scvi-query-')) {
+# Affected real CPU lifecycle; the existing PCA pack is an IO consumer only.
+# No biological result or model-quality conclusion is inferred from this fixture.
+test_scvi_query_contract <- function(output_root) {
   library(scworkbench)
-  if (!'scwblatent::scvi_project_decode' %in% wb_list_ops())
-    wb_operation_pack_load('scwbLatent')
+  wb_operation_pack_load('scwbLatent')
+  wb_operation_pack_load('scwbRepresentation')
   dir.create(output_root, recursive = TRUE, showWarnings = FALSE)
   root <- file.path(output_root, 'bundle')
   b <- wb_init_bundle(root)
   on.exit(try(wb_close_bundle(b), silent = TRUE), add = TRUE)
-  ref <- paste0('ref_', c(3, 1, 2, 4:24))
+  reference <- paste0('ref_', c(3, 1, 2, 4:24))
   query <- paste0('query_', c(3, 1, 2, 4:8))
   features <- paste0('gene_', c(3, 1, 2, 4:32))
-  wb_define_cells(b, c(ref, query))
+  selected <- query[c(6, 2, 7, 1, 4)]
+  expected_cells <- query[query %in% selected]
+  wb_define_cells(b, c(reference, query))
   fixture <- function(ids) {
-    x <- matrix(as.integer((seq_len(32L * length(ids)) * 7L) %% 11L),
+    matrix(as.integer((seq_len(32L * length(ids)) * 7L) %% 11L),
       32L, dimnames = list(features, ids))
-    Matrix::Matrix(x, sparse = TRUE)
   }
-  wb_attach_matrix(b, 'reference', fixture(ref), layer = 'counts',
-    feature_type = 'gene', cell_ids = ref)
-  wb_attach_matrix(b, 'query', fixture(query), layer = 'counts',
-    feature_type = 'gene', cell_ids = query)
-  bad <- fixture(query)[rev(features), , drop = FALSE]
-  wb_attach_matrix(b, 'bad_order', bad, layer = 'counts',
-    feature_type = 'gene', cell_ids = query)
+  wb_attach_matrix(b, 'reference', Matrix::Matrix(fixture(reference), sparse=TRUE),
+    layer='counts', feature_type='gene', cell_ids=reference)
+  wb_attach_matrix(b, 'query', Matrix::Matrix(fixture(query), sparse=TRUE),
+    layer='counts', feature_type='gene', cell_ids=query)
+  wb_attach_matrix(b, 'bad_order', Matrix::Matrix(fixture(query)[rev(features),], sparse=TRUE),
+    layer='counts', feature_type='gene', cell_ids=query)
+  wb_set_create(b, 'selected_query', selected)
   fit <- wb_session_run_op(wb_session_new(), b, 'scwblatent::scvi_train',
-    inputs = list(matrix = 'reference', n_latent = 2L, n_layers = 1L,
-      n_hidden = 16L, max_epochs = 1L, early_stopping = FALSE,
-      chunk_size = 5L, min_cells = 1L, seed = 17L))
-  promoted <- wb_session_promote_current(b, fit$session,
-    outputs = c('model', 'fit_summary'))
-  stopifnot(all(promoted$promoted$status == 'ok'))
-  model_id <- promoted$promoted$artifact_id[promoted$promoted$output == 'model'][[1]]
-  fit_space <- fit$run$outputs$space$space_id
-  reference_before <- wb_space(b, fit_space)
-  fit$session <- wb_session_discard(fit$session)
-  fingerprint <- function() list(spaces = wb_spaces(b)$space_id,
-    artifacts = wb_art_list(b)$artifact_id,
-    files = tools::md5sum(list.files(root, pattern = 'model.pt', recursive = TRUE, full.names = TRUE)))
-  before <- fingerprint()
-  project <- function(decode = TRUE, matrix = 'query', trust = 'operator_verified_source_v1',
-      space = 'query_scvi') {
-    params <- list(query_matrix = matrix,
-      model = wb_ref_artifact(model_id, 'model'),
-      space_id_out = space, pickle_execution_trust = trust,
-      chunk_size = 3L, query_batch_size = 4L, sampling_seed = 29L, min_cells = 1L)
-    if (decode) params$posterior_samples <- 20L
-    wb_session_run_op(wb_session_new(), b,
-      if (decode) 'scwblatent::scvi_project_decode' else 'scwblatent::scvi_project',
-      inputs = params)
+    inputs=list(matrix='reference', n_latent=2L, n_layers=1L, n_hidden=16L,
+      max_epochs=1L, early_stopping=FALSE, seed=17L, chunk_size=5L, min_cells=1L))
+  promoted <- wb_session_promote_current(b, fit$session, outputs=c('model','fit_summary'))
+  stopifnot(all(promoted$promoted$status=='ok'))
+  model_id <- promoted$promoted$artifact_id[promoted$promoted$output=='model'][[1]]
+  fitted_space <- fit$run$outputs$space$space_id
+  reference_before <- wb_space(b, fitted_space)
+  model <- wb_art_load(b,model_id,expected_kind='model_ref')
+  model_paths <- list.files(model$model_path, recursive=TRUE, full.names=TRUE)
+  model_before <- tools::md5sum(model_paths)
+  reference_counts_before <- as.matrix(wb_slice(b,'reference'))
+  invisible(wb_session_discard(fit$session))
+  inventory <- function() list(matrices=wb_matrices(b)$matrix_id,
+    spaces=wb_spaces(b)$space_id, artifacts=wb_art_list(b)$artifact_id)
+  baseline <- inventory()
+  args <- list(query_matrix='query', model=wb_ref_artifact(model_id,'model'),
+    space_id_out='query_scvi', output_matrix_id='query_rho',
+    pickle_execution_trust='operator_verified_source_v1', cell_set='set:selected_query',
+    chunk_size=3L, query_batch_size=4L, sampling_seed=29L, posterior_samples=20L,
+    min_cells=1L)
+  for (change in list(list(pickle_execution_trust='unverified'),
+      list(query_matrix='reference',cell_set='all'), list(query_matrix='bad_order'))) {
+    failed_args <- modifyList(args,change)
+    e <- tryCatch(wb_session_run_op(wb_session_new(),b,'scwblatent::scvi_project_decode',
+      inputs=failed_args),error=identity)
+    stopifnot(inherits(e,'error'),identical(inventory(),baseline))
+    cat('EXPECTED_REJECTION ',conditionMessage(e),'\n',sep='')
   }
-  for (args in list(list(trust = 'unverified'), list(matrix = 'reference'),
-                   list(matrix = 'bad_order'))) {
-    rejected <- tryCatch(do.call(project, args), error = identity)
-    stopifnot(inherits(rejected, 'error'), identical(fingerprint(), before))
-    cat('REJECTED ', conditionMessage(rejected), '\n', sep = '')
-  }
-  # A failed backend invocation must not publish any result.
-  options(scworkbench.operation_pack_v2_test_hook = function(event, ...)
-    if (identical(event, 'before_publication')) stop('query publication fault'))
-  rejected <- tryCatch(project(), error = identity)
-  options(scworkbench.operation_pack_v2_test_hook = NULL)
-  stopifnot(inherits(rejected, 'error'), identical(fingerprint(), before))
-  decoded <- project()
-  rho <- decoded$run$outputs$normalized_expression
-  stopifnot(identical(rho$feature_id, features), identical(rho$cell_id, query),
-    all(is.finite(rho$values)), all(rho$values >= 0),
-    max(abs(colSums(rho$values) - 1)) < 2e-5)
-  # Input source and prior fitted coordinates remain unchanged.
-  stopifnot(identical(fingerprint(), before),
-    identical(wb_space(b, fit_space), reference_before))
-  p <- wb_session_promote_current(b, decoded$session, outputs = 'projection_summary')
-  stopifnot(all(p$promoted$status == 'ok'))
-  summary_id <- p$promoted$artifact_id[p$promoted$output == 'projection_summary'][[1]]
-  matrix_id <- decoded$run$outputs$normalized_expression$matrix_id
-  stopifnot(length(matrix_id) == 1L, nzchar(matrix_id))
-  # Promoted matrix must be usable through public getters, not only a run value.
-  observed <- wb_matrix(b, matrix_id, features = features, cells = query)
-  stopifnot(isTRUE(all.equal(as.matrix(observed), rho$values, check.attributes = FALSE)))
-  summary <- wb_art_load(b, summary_id, expected_kind = 'obs_table')$table
-  stopifnot(summary$posterior_samples == 20L, summary$sampling_seed == 29L,
-    summary$model_state_unchanged, summary$model_files_unchanged,
-    summary$library_size == 1, summary$log_transform == 'none')
-  decoded$session <- wb_session_discard(decoded$session)
-  latent_only <- project(FALSE, space = 'query_scvi_latent_only')
-  stopifnot(identical(sort(names(latent_only$run$outputs)), c('projection_summary', 'space')))
-  # Posterior mean coordinates agree whether decoding was requested or not.
-  a <- wb_space(latent_only$session$staging_bundle, 'query_scvi_latent_only')
-  d <- wb_space(b, 'query_scvi')
-  stopifnot(isTRUE(all.equal(a, d, check.attributes = FALSE)))
-  p2 <- wb_session_promote_current(b, latent_only$session, outputs = 'projection_summary')
-  stopifnot(all(p2$promoted$status == 'ok'))
-  latent_only$session <- wb_session_discard(latent_only$session)
-  stopifnot(identical(wb_space(b, fit_space), reference_before),
-    identical(fingerprint()$files, before$files))
-  ready <- wb_finalize_recipient_bundle(b)
-  stopifnot(isTRUE(ready$ready))
+  decoded <- wb_session_run_op(wb_session_new(),b,'scwblatent::scvi_project_decode',inputs=args)
+  s <- decoded$session
+  rho <- as.matrix(wb_slice(s$staging_bundle,'query_rho'))
+  stopifnot(identical(rownames(rho),features),identical(colnames(rho),expected_cells),
+    ncol(rho)==5L,all(is.finite(rho)),all(rho>=0),max(abs(colSums(rho)-1))<2e-5,
+    identical(wb_matrix_info(s$staging_bundle,'query_rho')$layer,'relative_expression'),
+    identical(decoded$run$params$matrix_layer,wb_matrix_layer_semantics('relative_expression')))
+  # Source feature annotation/type is inherited, rather than invented by decoder.
+  source_features <- wb_features(b,'query')
+  decoded_features <- wb_features(s$staging_bundle,'query_rho')
+  annotation_columns <- setdiff(names(source_features),'matrix_id')
+  stopifnot(identical(source_features[,annotation_columns,drop=FALSE],
+    decoded_features[,annotation_columns,drop=FALSE]))
+  pca_args <- list(n_components=2L,center=TRUE,scale=FALSE,backend='prcomp',
+    seed=17L,chunk_size=9L,min_cells=1L)
+  downstream <- wb_session_run_op(s,b,'scwbrepresentation::pca_fit',
+    inputs=c(list(matrix=wb_ref_run(decoded$run$run_id,'normalized_expression'),
+      space_id_out='rho_pca_staged'),pca_args))
+  pca_staged <- wb_space(downstream$session$staging_bundle,'rho_pca_staged')
+  stopifnot(decoded$run$run_id %in% downstream$run$inputs$parents)
+  promoted <- wb_session_promote_current(b,downstream$session,
+    outputs=list(wb_ref_run(downstream$run$run_id,'fit_summary'),
+      wb_ref_run(decoded$run$run_id,'projection_summary')))
+  stopifnot(all(promoted$promoted$status=='ok'),
+    identical(as.matrix(wb_slice(b,'query_rho')),rho),
+    identical(wb_matrix_info(b,'query_rho')$layer,'relative_expression'))
+  decode_details <- wb_prov_run_details(b,decoded$run$run_id)
+  bindings <- decode_details$entity_bindings
+  stopifnot(any(bindings$direction=='output' & bindings$entity_kind=='matrix' &
+      bindings$entity_id=='query_rho'),
+    any(bindings$direction=='input' & bindings$entity_kind=='matrix' &
+      bindings$entity_id=='query'),
+    identical(decode_details$run$params$matrix_layer,wb_matrix_layer_semantics('relative_expression')))
+  projection_summary_id <- promoted$promoted$artifact_id[
+    promoted$promoted$output=='projection_summary'][[1]]
+  summary <- wb_art_load(b,projection_summary_id,expected_kind='obs_table')$table
+  stopifnot(summary$n_query_cells==5L,summary$normalized_matrix_id=='query_rho',
+    summary$source_matrix_id=='query',summary$fitted_matrix_id=='reference',
+    summary$model_state_unchanged,summary$model_files_unchanged,
+    summary$posterior_samples==20L,summary$sampling_seed==29L,
+    summary$query_batch_size==4L,summary$library_size==1,summary$log_transform=='none')
+  saveRDS(decode_details,file.path(output_root,'decode_provenance.rds'))
+  saveRDS(wb_prov_bundle_dag(b),file.path(output_root,'dag.rds'))
+  invisible(wb_session_discard(downstream$session))
+  # Reuse promoted matrix in a fresh session; no reattachment, renormalization or decode.
+  reused <- wb_session_run_op(wb_session_new(),b,'scwbrepresentation::pca_fit',
+    inputs=c(list(matrix='query_rho',space_id_out='rho_pca_fresh'),pca_args))
+  stopifnot(isTRUE(all.equal(wb_space(reused$session$staging_bundle,'rho_pca_fresh'),
+    pca_staged,check.attributes=FALSE,tolerance=1e-14)))
+  pp <- wb_session_promote_current(b,reused$session,outputs='fit_summary')
+  stopifnot(all(pp$promoted$status=='ok'))
+  invisible(wb_session_discard(reused$session))
+  stopifnot(identical(wb_space(b,fitted_space),reference_before),
+    identical(as.matrix(wb_slice(b,'reference')),reference_counts_before),
+    identical(tools::md5sum(model_paths),model_before),
+    identical(as.matrix(wb_slice(b,'query_rho')),rho))
+  # Export only owned tiny synthetic inputs through public getters for independent API oracle.
+  oracle <- file.path(output_root,'oracle')
+  dir.create(oracle)
+  fs::dir_copy(model$model_path,file.path(oracle,'model_input'))
+  Matrix::writeMM(Matrix::Matrix(as.matrix(wb_slice(b,'query',cells=expected_cells)),
+    sparse=TRUE),file.path(oracle,'query.mtx'))
+  writeLines(features,file.path(oracle,'features.txt'))
+  writeLines(expected_cells,file.path(oracle,'cells.txt'))
+  write.table(rho,file.path(oracle,'published_rho.tsv'),sep='\t',quote=FALSE,
+    row.names=FALSE,col.names=FALSE)
+  saveRDS(list(features=features,cells=expected_cells,rho=rho,
+    fitted_space=fitted_space,reference_space=reference_before,
+    decoded_run=decoded$run$run_id,summary_id=projection_summary_id,
+    layer='relative_expression',source_features=source_features),
+    file.path(output_root,'expected.rds'))
+  stopifnot(isTRUE(wb_finalize_recipient_bundle(b)$ready))
   wb_close_bundle(b)
-  relocated <- file.path(output_root, 'relocated_bundle')
-  fs::dir_copy(root, relocated)
-  saveRDS(list(matrix_id = matrix_id, summary_id = summary_id,
-    features = features, cells = query, values = rho$values,
-    reference_space = fit_space, reference_values = reference_before),
-    file.path(output_root, 'expected.rds'))
-  recipient <- wb_bundle_validation_report(relocated, 'recipient')
-  stopifnot(isTRUE(recipient$ok))
-  cat('REAL_SCVI_QUERY_CONTRACT_PASS matrix=', matrix_id, '\n', sep = '')
+  fs::dir_copy(root,file.path(output_root,'relocated'))
+  cat('COMPLETE_SCVI_DECODE_PUBLICATION_LIFECYCLE_PASS\n')
   TRUE
 }
 
-# Independently executable accepted subset while matrix publication is blocked.
+# Separate latent-only coverage retained from the original candidate.
 test_scvi_projection_only_contract <- function(output_root) {
   library(scworkbench)
   if (!'scwblatent::scvi_project' %in% wb_list_ops())

@@ -6,7 +6,7 @@
   "package": {"name": "scwbLatent", "version": "0.1.2"},
   "backend": "R",
   "compatibility": {
-    "scworkbench": {"minimum": "0.1.0", "maximum_exclusive": "0.2.0"},
+    "scworkbench": {"minimum": "0.1.1", "maximum_exclusive": "0.2.0"},
     "pack_abi": {"minimum": "3", "maximum": "3"}
   },
   "entry_point": "scwbLatent::register_operation_pack",
@@ -601,11 +601,16 @@
             "minimum": 1,
             "maximum": 1000,
             "default": 20
+          },
+          "output_matrix_id": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
           "space_id_out",
-          "pickle_execution_trust"
+          "pickle_execution_trust",
+          "output_matrix_id"
         ],
         "additionalProperties": false
       },
@@ -659,6 +664,14 @@
           "target_id_parameter": "space_id_out",
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
+        },
+        {
+          "output": "normalized_expression",
+          "policy": "authenticated_add_or_replace_v1",
+          "target_kind": "matrix",
+          "target_id_parameter": "output_matrix_id",
+          "overwrite_parameter": "overwrite",
+          "transaction_scope": "promotion_group_v1"
         }
       ],
       "dimension_policies": [
@@ -684,13 +697,24 @@
           "name": "normalized_expression",
           "category": "materialization",
           "kind": "matrix",
-          "storage_profile": "matrix_ordinary_v1",
+          "storage_profile": "matrix_backed_chunked_v1",
           "allocated_id_key": "scvi_decoded_matrix_id",
           "required": true,
           "promotion_group": "project",
           "materialized_by_terminals": [
             "projection_summary"
-          ]
+          ],
+          "fragment_policy": {
+            "policy": "staged_matrix_fragments_v1",
+            "source_input": "query_matrix",
+            "source_typed_slice_read": "query_chunks",
+            "fragment_axis": "cells",
+            "fragment_order": "source_fragment_then_part_v1",
+            "feature_coverage": "exact_source_feature_order_v1",
+            "cell_coverage": "exact_source_cell_order_partition_v1",
+            "source_fragment_binding": "single_parent_no_crossing_v1",
+            "minimum_fragment_count": 1
+          }
         },
         {
           "name": "projection_summary",
@@ -710,6 +734,17 @@
           "name": "cpu",
           "disposition": "required",
           "probe": "core_device_availability_v1"
+        },
+        {
+          "requirement_id": "scworkbench_matrix_layer",
+          "kind": "r_package",
+          "name": "scworkbench",
+          "version": {
+            "scheme": "r_package_version_constraint_v1",
+            "specifier": ">=0.1.1,<0.2.0"
+          },
+          "disposition": "required",
+          "import_probe": "wb_matrix_layer_semantics"
         }
       ],
       "promotion_closure": {
@@ -723,7 +758,22 @@
         "space": "exact_canonical_value",
         "projection_summary": "exact_canonical_value",
         "normalized_expression": "exact_canonical_value"
-      }
+      },
+      "retained_parameters": [
+        {
+          "name": "output_matrix_id",
+          "source": "effective_parameter_value",
+          "parameter": "output_matrix_id",
+          "required": true
+        },
+        {
+          "name": "matrix_layer",
+          "source": "output_meta",
+          "output": "normalized_expression",
+          "field": "matrix_layer_semantics_v1",
+          "required": true
+        }
+      ]
     }
   ]
 }

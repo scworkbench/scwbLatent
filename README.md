@@ -130,11 +130,11 @@ expression and one decoded draw are materialized; the method is not out of
 core. It avoids retaining a posterior-samples × cells × genes tensor. The tiny
 CPU checks do not qualify GPU execution or large datasets.
 
-**Current integration limit:** the ordinary matrix writer accepts the decoded
-primitive, but promotion at the pinned core fails because it has no registered
-staged matrix. The existing fragment publication path registers matrices with a
-hard-coded log-normalization layer. Until the generic publication contract is
-resolved, `scvi_project_decode` is an incomplete development interface and must
-not be used as an accepted durable decoded-expression operation. Latent-only
-projection and private decoder numeric checks are qualified separately; their
-status does not imply full decode integration passed.
+Decoded expression uses authenticated continuous matrix fragments with explicit
+`relative_expression` layer semantics. Supply `output_matrix_id` to the decode
+operation. The existing source-fragment writer preserves selected query axes;
+publication does not reread consumed count grants or change decoder values.
+The pack requires core >=0.1.1 and the decode operation declares the required
+`wb_matrix_layer_semantics` constructor probe. Older core versions are rejected
+by the enforced version floor. Qualification evidence and remaining limits are
+retained separately from this method documentation.
