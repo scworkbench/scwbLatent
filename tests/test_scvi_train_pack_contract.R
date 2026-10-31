@@ -142,7 +142,7 @@ test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
       continuous_covariates = "quality",
       cell_set = "all", min_cells = 1L))
   stopifnot(identical(sort(names(fit$run$outputs)),
-    c("fit_summary", "model", "space")))
+    c("fit_summary", "model", "optimization_trace", "space", "training_membership")))
   reference <- jsonlite::read_json(file.path("tests", "fixtures",
     "scvi_old_core_reference.json"), simplifyVector = TRUE)
   observed <- scworkbench::wb_space(fit$session$staging_bundle,
@@ -264,7 +264,7 @@ test_scvi_gpu_unavailable_zero_residue_and_cpu_retry_contract <- function() {
     identical(.latent_scvi_source_only(fixture$bundle), baseline))
   retry <- run(FALSE)
   stopifnot(identical(sort(names(retry$run$outputs)),
-    c("fit_summary", "model", "space")))
+    c("fit_summary", "model", "optimization_trace", "space", "training_membership")))
   retry$session <- scworkbench::wb_session_discard(retry$session)
   stopifnot(identical(.latent_scvi_source_only(fixture$bundle), baseline))
   TRUE
@@ -285,7 +285,7 @@ test_scvi_separate_categorical_and_continuous_covariate_contract <- function() {
         n_hidden = 16L, max_epochs = 1L, chunk_size = 6L,
         batch_key = "batch", cell_set = "all", min_cells = 1L), case))
     stopifnot(identical(sort(names(fit$run$outputs)),
-      c("fit_summary", "model", "space")),
+      c("fit_summary", "model", "optimization_trace", "space", "training_membership")),
       identical(as.character(fit$run$inputs$user_inputs$batch_key),
         "batch"))
     allocated <- c(allocated,
@@ -401,7 +401,7 @@ test_scvi_authenticated_matrix_change_rejects_before_dispatch_contract <- functi
   }
   retry <- run(scworkbench::wb_session_new())
   stopifnot(identical(sort(names(retry$run$outputs)),
-    c("fit_summary", "model", "space")))
+    c("fit_summary", "model", "optimization_trace", "space", "training_membership")))
   retry$session <- scworkbench::wb_session_discard(retry$session)
   stopifnot(identical(.latent_scvi_source_only(fixture$bundle), baseline))
   TRUE
@@ -429,7 +429,7 @@ test_scvi_publication_fault_zero_residue_and_retry_contract <- function() {
     identical(.latent_scvi_source_only(fixture$bundle), baseline))
   retry <- run()
   stopifnot(identical(sort(names(retry$run$outputs)),
-    c("fit_summary", "model", "space")))
+    c("fit_summary", "model", "optimization_trace", "space", "training_membership")))
   retry$session <- scworkbench::wb_session_discard(retry$session)
   stopifnot(identical(.latent_scvi_source_only(fixture$bundle), baseline))
   TRUE

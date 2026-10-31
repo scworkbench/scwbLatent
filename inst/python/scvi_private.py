@@ -16,6 +16,8 @@ from typing import Any
 
 import numpy as np
 
+from scvi_training_controls import CONTROL_DEFAULTS, validate_controls, train_kwargs, instrument, evidence
+
 from peakvi_private import (
     _closed,
     _float,
@@ -54,6 +56,7 @@ def _request(stage: Path) -> dict[str, Any]:
             "categorical_covariates",
             "continuous_covariates",
             "use_gpu",
+            *CONTROL_DEFAULTS,
         },
         "scVI request",
     )
@@ -76,10 +79,10 @@ def _request(stage: Path) -> dict[str, Any]:
         "continuous_covariates",
         "use_gpu",
     }
-    if set(request) == required - {"use_gpu"}:
+    if set(request) - set(CONTROL_DEFAULTS) == required - {"use_gpu"}:
         request["use_gpu"] = False
     if (
-        set(request) != required
+        set(request) - set(CONTROL_DEFAULTS) != required
         or request["schema"] != SCHEMA
         or request["operation"] != "fit"
     ):
@@ -107,6 +110,7 @@ def _request(stage: Path) -> dict[str, Any]:
             or len(set(values)) != len(values)
         ):
             raise PrivateScVIError(f"{parameter} must be unique nonempty names")
+    validate_controls(request)
     return request
 
 
@@ -271,7 +275,7 @@ def _device_observer(torch):
 
 
 def _training_evidence(
-    model, observer, torch, use_gpu: bool, max_epochs: int
+    model, observer, torch, use_gpu: bool, max_epochs: int, allow_partial_epoch: bool = False
 ) -> dict[str, Any]:
     trainer = model.trainer
     root_device = trainer.strategy.root_device
@@ -284,7 +288,7 @@ def _training_evidence(
         or root_device.type != expected
         or trainer.num_devices != 1
         or not isinstance(completed, int)
-        or not 1 <= completed <= max_epochs
+        or not (0 if allow_partial_epoch else 1) <= completed <= max_epochs
     ):
         raise PrivateScVIError(
             "scVI trainer did not prove the requested one-device fit"
@@ -338,17 +342,25 @@ def compute(stage: Path) -> dict[str, Any]:
         n_layers=request["n_layers"],
         dropout_rate=request["dropout"],
     )
-    observer = _device_observer(torch)
-    model.train(
-        max_epochs=request["max_epochs"],
-        plan_kwargs={"lr": request["lr"]},
-        early_stopping=request["early_stopping"],
-        accelerator=accelerator,
-        devices=1,
-        callbacks=[observer],
-    )
+    extra_train_kwargs, plan_kwargs = train_kwargs(request)
+    observer, restore_observation = instrument(model, torch,
+        adata.obs_names.tolist(), request, _device_observer)
+    try:
+        model.train(
+            max_epochs=request["max_epochs"],
+            plan_kwargs=plan_kwargs,
+            early_stopping=request["early_stopping"],
+            accelerator=accelerator,
+            devices=1,
+            callbacks=[observer],
+            **extra_train_kwargs,
+        )
+    finally:
+        restore_observation()
+    observed_training = evidence(model, observer, adata.obs_names.tolist(), request)
     training = _training_evidence(
-        model, observer, torch, request["use_gpu"], request["max_epochs"]
+        model, observer, torch, request["use_gpu"], request["max_epochs"],
+        allow_partial_epoch=request.get("max_optimizer_steps") is not None
     )
     latent = np.asarray(model.get_latent_representation(), dtype=float)
     if latent.shape != (adata.n_obs, request["n_latent"]):
@@ -376,6 +388,8 @@ def compute(stage: Path) -> dict[str, Any]:
         "largest_input_chunk_cells": int(largest_chunk_cells),
         "scvi_version": scvi.__version__,
         **training,
+        **observed_training,
+        "training_controls": {name: request.get(name, default) for name, default in CONTROL_DEFAULTS.items()},
         "effective_params": {
             key: request[key]
             for key in (

@@ -138,3 +138,51 @@ The pack requires core >=0.1.1 and the decode operation declares the required
 `wb_matrix_layer_semantics` constructor probe. Older core versions are rejected
 by the enforced version floor. Qualification evidence and remaining limits are
 retained separately from this method documentation.
+
+## Opt-in scVI training controls
+
+`scwblatent::scvi_train` keeps the historical backend defaults when the following
+optional controls are omitted:
+
+- `training_partition="legacy"` leaves scvi-tools' default split unchanged.
+  `"all"` assigns every admitted cell to training, with no validation/test pool.
+- `batch_size` explicitly selects minibatch size; omission leaves the backend
+  default (128 in the qualified runtime).
+- `max_optimizer_steps` is an exact optimizer-update budget, using Lightning's
+  `max_steps` with one optimizer update per batch. `max_epochs` remains a safety
+  ceiling; budgets that cannot fit the admitted split/loader schedule reject.
+- `kl_warmup_steps` selects actual optimizer-global-step KL warmup and disables
+  epoch warmup. Weight at pre-update step s is min(1,s/warmup); zero means full
+  KL weight immediately. Omission preserves the historical epoch-based schedule.
+
+The three optional integer controls have no schema default; omitted values remain
+unset. This avoids the older catalog's numeric coercion of a JSON null default.
+All-training and exact step budgets require `early_stopping=FALSE`. All-training
+rejects a singleton final minibatch and, with a step budget, requires at least
+one complete epoch so every assigned training cell actually enters backward.
+The study's proposed settings are all-training, batch128,400 updates,warmup100;
+those settings are not qualified for scientific model quality by tiny tests.
+
+New `training_membership` and `optimization_trace` obs_table terminals join the
+existing model/space/summary promotion group. Membership distinguishes admitted
+order, actual train/validation/test assignment order, observed backward-batch
+counts and first/last completed optimizer update. A local dataset proxy tags the
+exact rows delivered by the original scvi loader/sampler. Tags are removed before
+forward; no row field is added to the model registry or its covariates. A loss
+observer preserves the original callable signature (required by TrainingPlan's
+KL introspection), captures the actual KL argument, and checks backward-produced
+gradients plus optimizer-global-step progression. All wrappers are restored on
+success/failure before the model is saved.
+
+`actual_optimizer_steps` is distinct from batches and epochs. The existing
+`completed_epochs` retains Lightning's historical completion counter, which can
+include a budget-truncated epoch. `fully_traversed_epochs`, `partial_epochs` and
+observed per-epoch batch counts expose that difference explicitly.
+
+Membership accounting is O(admitted cells). Trace retention is complete for an
+explicit budget <=1024; otherwise it retains the first8,last8 and relevant step-
+KL boundaries. Each retained row includes actual admitted-row indices in batch
+order. Thus historical defaults do not accumulate a full per-cell/per-step
+history; explicit small budgets may materialize O(steps × batch size) index
+metadata. The input remains one sparse AnnData, not out-of-core training.
+CPU synthetic evidence does not qualify GPU execution or convergence.
