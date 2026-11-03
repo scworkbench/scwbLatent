@@ -227,7 +227,7 @@
           "name": "fit_summary",
           "kind": "obs_table",
           "table_type": "scvi_fit_summary",
-          "entity_kind": "observation"
+          "entity_kind": "generic"
         },
         {
           "name": "training_membership",
@@ -354,7 +354,7 @@
           "name": "fit_summary",
           "kind": "obs_table",
           "table_type": "peakvi_fit_summary",
-          "entity_kind": "observation"
+          "entity_kind": "generic"
         }
       ]
     },
@@ -420,7 +420,7 @@
           "name": "projection_summary",
           "kind": "obs_table",
           "table_type": "peakvi_project_summary",
-          "entity_kind": "observation"
+          "entity_kind": "generic"
         }
       ],
       "self_linked_contained_model_reads": [
@@ -730,7 +730,7 @@
           "name": "projection_summary",
           "kind": "obs_table",
           "table_type": "scvi_project_summary",
-          "entity_kind": "observation"
+          "entity_kind": "generic"
         }
       ],
       "self_linked_contained_model_reads": [
@@ -921,7 +921,7 @@
           "name": "projection_summary",
           "kind": "obs_table",
           "table_type": "scvi_project_summary",
-          "entity_kind": "observation"
+          "entity_kind": "generic"
         }
       ],
       "self_linked_contained_model_reads": [
