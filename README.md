@@ -1,15 +1,20 @@
 # scwbLatent
 
-This independent R operation pack is the sole current owner of
-`scwblatent::peakvi_fit`, `scwblatent::peakvi_project`, and
-`scwblatent::scvi_train`, and `scwblatent::model_bound_latent_union`.
-The unqualified core implementations have been removed. It retains the
-accepted ABI-v3 latent
-calculation, but does not rewrite or reinterpret historical PeakVI
-runs. Activate the installed pack with
-`wb_operation_pack_activate()` after setting `SCWB_LATENT_PYTHON` to a Python
-environment with `scvi-tools`, `anndata`, `scipy`, and `torch`. GPU scVI
-requires a CUDA-enabled PyTorch build and an allocated, visible device.
+This independent R operation pack owns all six current methods:
+`scwblatent::scvi_train`, `scwblatent::peakvi_fit`,
+`scwblatent::peakvi_project`, `scwblatent::model_bound_latent_union`,
+`scwblatent::scvi_project`, and `scwblatent::scvi_project_decode`.
+Its declaration uses `scworkbench.operation_pack.current`. Core owns typed
+readers and writers, source linkage, native publication, provenance, promotion,
+and recipient validation. The scientific R-to-Python calculations and complete
+parameter schemas remain those of the G1 candidate; this migration does not
+reinterpret historical runs.
+
+Set `SCWB_LATENT_PYTHON` to a Python environment with `scvi-tools`, `anndata`,
+`scipy`, and `torch`, then activate with `wb_operation_pack_load("scwbLatent")`.
+The finite migration qualification uses the existing CPU container runtime.
+The retained GPU interface still requires an allocated, visible CUDA device;
+CPU qualification does not qualify GPU execution.
 
 `peakvi_fit` consumes one authenticated matrix through ordered, exactly-once
 typed slices. It emits a fitted file-backed latent space, contained PeakVI
@@ -23,7 +28,7 @@ but do not make pickle deserialization safe, and this declaration is not a
 signature or sandbox.
 The caller chooses the query `space_id_out`; collisions reject and overwrite
 is prohibited. The core issues output identities, validates source/model
-linkage and complete receipts, and owns publication and rollback.
+linkage and complete invocation/output facts, and owns publication and rollback.
 
 `model_bound_latent_union` reads complete, separately authenticated fitted
 and projected space axes. Its producer-lineage read requires a retained
@@ -99,13 +104,13 @@ The script requires exactly one scheduler-visible GPU and runs unbatched and
 promotes model and summary outputs, finalizes, reopens, and validates the
 recipient. It does not run the Honeybee experiment.
 
-## Development candidate: frozen scVI query
+## Frozen scVI query
 
 `scwblatent::scvi_project` uses the existing authenticated matrix-trained model
 read to encode disjoint query cells without refitting. Its companion
 `scwblatent::scvi_project_decode` performs the same query and additionally emits
 posterior-mean normalized expression as a feature-major matrix. Both declarations
-share one runner and private helper. ABI-v3 materialization outputs are required,
+share one runner and private helper. Declared materialization outputs are required,
 so decoding is selected by operation rather than an optional output flag.
 
 Both require a retained `scvi_train` model, `query_matrix`, `space_id_out`, and
@@ -130,10 +135,11 @@ expression and one decoded draw are materialized; the method is not out of
 core. It avoids retaining a posterior-samples × cells × genes tensor. The tiny
 CPU checks do not qualify GPU execution or large datasets.
 
-Decoded expression uses authenticated continuous matrix fragments with explicit
+Decoded expression uses the core logical continuous-matrix writer with explicit
 `relative_expression` layer semantics. Supply `output_matrix_id` to the decode
-operation. The existing source-fragment writer preserves selected query axes;
-publication does not reread consumed count grants or change decoder values.
+operation. Ordered cell blocks preserve the complete fitted feature axis and
+selected query order. Publication does not reread consumed count grants,
+renormalize, log-transform, or coerce decoder values to integers.
 The pack requires core >=0.1.1 and the decode operation declares the required
 `wb_matrix_layer_semantics` constructor probe. Older core versions are rejected
 by the enforced version floor. Qualification evidence and remaining limits are
@@ -186,3 +192,19 @@ order. Thus historical defaults do not accumulate a full per-cell/per-step
 history; explicit small budgets may materialize O(steps × batch size) index
 metadata. The input remains one sparse AnnData, not out-of-core training.
 CPU synthetic evidence does not qualify GPU execution or convergence.
+
+## Current publication boundary
+
+All declared model and materialization siblings form complete atomic promotion
+closures, including scVI training membership and optimizer trace. The union
+retains its requirement for a retained projection producer; equal coordinate
+values do not establish producer lineage, and staged lineage remains rejected.
+Summary fields containing pre-encoded JSON are character scalar columns with
+unchanged text. Invocation metadata retains the decoded matrix's actual layer
+semantics without adding a scientific input parameter.
+
+Current outputs are native bundle primitives and contained model trees.
+No legacy request/receipt files or input payload copies are retained as output
+witnesses. Historical ABI-specific tests and old-core comparisons remain evidence
+of their original routes; current qualification does not claim that those full
+historical suites passed against this declaration.

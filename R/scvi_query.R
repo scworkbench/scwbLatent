@@ -76,7 +76,7 @@
       .latent_fail("scVI normalized expression has invalid axes or scale")
     dimnames(values) <- list(features, cells)
     # Query grants were consumed by staging. Publish the owned decoder array
-    # in the issued source-fragment order without rereading any source chunk.
+    # in logical ordered cell blocks without rereading any source chunk.
     handle <- writers$open_matrix("normalized_expression")
     for (part in scworkbench::wb_partition_axis(cells, params$chunk_size)) {
       handle$write_block(values[, part, drop = FALSE], features, part)
