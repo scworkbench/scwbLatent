@@ -24,35 +24,42 @@
         }
       ],
       "promotion_closure": {
-        "model": [
-          "fit_summary",
-          "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
-        ],
-        "fit_summary": [
-          "fit_summary",
-          "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
-        ],
-        "training_membership": [
-          "fit_summary",
-          "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
-        ],
-        "optimization_trace": [
-          "fit_summary",
-          "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
-        ]
-      },
+  "model": [
+    "fit_summary",
+    "model",
+    "optimization_trace",
+    "space",
+    "training_membership"
+  ],
+  "fit_summary": [
+    "fit_summary",
+    "model",
+    "optimization_trace",
+    "space",
+    "training_membership"
+  ],
+  "training_membership": [
+    "fit_summary",
+    "model",
+    "optimization_trace",
+    "space",
+    "training_membership"
+  ],
+  "optimization_trace": [
+    "fit_summary",
+    "model",
+    "optimization_trace",
+    "space",
+    "training_membership"
+  ],
+  "space": [
+    "fit_summary",
+    "model",
+    "optimization_trace",
+    "space",
+    "training_membership"
+  ]
+},
       "params_schema": {
         "type": "object",
         "properties": {
@@ -278,17 +285,22 @@
         }
       ],
       "promotion_closure": {
-        "model": [
-          "fit_summary",
-          "model",
-          "space"
-        ],
-        "fit_summary": [
-          "fit_summary",
-          "model",
-          "space"
-        ]
-      },
+  "model": [
+    "fit_summary",
+    "model",
+    "space"
+  ],
+  "fit_summary": [
+    "fit_summary",
+    "model",
+    "space"
+  ],
+  "space": [
+    "fit_summary",
+    "model",
+    "space"
+  ]
+},
       "params_schema": {"type": "object", "properties": {
         "n_latent": {"type": "integer", "minimum": 2, "maximum": 1024, "default": 20},
         "n_layers": {"type": "integer", "minimum": 1, "maximum": 16, "default": 2},
@@ -362,11 +374,15 @@
         }
       ],
       "promotion_closure": {
-        "projection_summary": [
-          "projection_summary",
-          "space"
-        ]
-      },
+  "projection_summary": [
+    "projection_summary",
+    "space"
+  ],
+  "space": [
+    "projection_summary",
+    "space"
+  ]
+},
       "params_schema": {"type": "object", "properties": {
         "space_id_out": {"type": "string", "minLength": 1},
         "overwrite": {"type": "boolean", "enum": [false], "default": false},
@@ -451,11 +467,15 @@
         }
       ],
       "promotion_closure": {
-        "union_summary": [
-          "space",
-          "union_summary"
-        ]
-      },
+  "union_summary": [
+    "space",
+    "union_summary"
+  ],
+  "space": [
+    "space",
+    "union_summary"
+  ]
+},
       "params_schema": {"type": "object", "properties": {
         "space_id_out": {"type": "string", "minLength": 1},
         "overwrite": {"type": "boolean", "enum": [false], "default": false},
@@ -618,11 +638,15 @@
         }
       ],
       "promotion_closure": {
-        "projection_summary": [
-          "projection_summary",
-          "space"
-        ]
-      },
+  "projection_summary": [
+    "projection_summary",
+    "space"
+  ],
+  "space": [
+    "projection_summary",
+    "space"
+  ]
+},
       "params_schema": {
         "type": "object",
         "properties": {
@@ -764,12 +788,22 @@
         }
       ],
       "promotion_closure": {
-        "projection_summary": [
-          "normalized_expression",
-          "projection_summary",
-          "space"
-        ]
-      },
+  "projection_summary": [
+    "normalized_expression",
+    "projection_summary",
+    "space"
+  ],
+  "space": [
+    "normalized_expression",
+    "projection_summary",
+    "space"
+  ],
+  "normalized_expression": [
+    "normalized_expression",
+    "projection_summary",
+    "space"
+  ]
+},
       "params_schema": {
         "type": "object",
         "properties": {
