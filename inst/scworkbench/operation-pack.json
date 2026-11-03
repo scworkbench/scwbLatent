@@ -859,6 +859,21 @@
           "participation": "reference"
         }
       ],
+      "retained_parameters": [
+  {
+    "name": "output_matrix_id",
+    "source": "effective_parameter_value",
+    "parameter": "output_matrix_id",
+    "required": true
+  },
+  {
+    "name": "matrix_layer",
+    "source": "output_meta",
+    "output": "normalized_expression",
+    "field": "matrix_layer_semantics_v1",
+    "required": true
+  }
+],
       "outputs": [
         {
           "name": "space",
