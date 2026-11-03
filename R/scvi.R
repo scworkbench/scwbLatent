@@ -163,12 +163,12 @@
       latent_sha256 = computed$latent_sha256,
       metadata_sha256 = staged$digests[["cell_metadata.json"]],
       batch_key = as.character(params$batch_key %||% "")[1],
-      categorical_covariates_json = jsonlite::toJSON(
+      categorical_covariates_json = as.character(jsonlite::toJSON(
         as.character(unlist(request$categorical_covariates,
-          use.names = FALSE)), auto_unbox = FALSE),
-      continuous_covariates_json = jsonlite::toJSON(
+          use.names = FALSE)), auto_unbox = FALSE)),
+      continuous_covariates_json = as.character(jsonlite::toJSON(
         as.character(unlist(request$continuous_covariates,
-          use.names = FALSE)), auto_unbox = FALSE),
+          use.names = FALSE)), auto_unbox = FALSE)),
       max_epochs = as.integer(params$max_epochs),
       n_hidden = as.integer(params$n_hidden),
       n_layers = as.integer(params$n_layers),
@@ -184,8 +184,8 @@
       actual_optimizer_steps = as.integer(response$actual_optimizer_steps),
       fully_traversed_epochs = as.integer(response$fully_traversed_epochs),
       partial_epochs = as.integer(response$partial_epochs),
-      observed_epoch_batches_json = jsonlite::toJSON(response$observed_epoch_batches,
-        auto_unbox = TRUE),
+      observed_epoch_batches_json = as.character(jsonlite::toJSON(response$observed_epoch_batches,
+        auto_unbox = TRUE)),
       training_partition = as.character(params$training_partition),
       requested_batch_size = if (is.null(params$batch_size)) NA_integer_ else as.integer(params$batch_size),
       effective_batch_size = as.integer(response$effective_batch_size),
