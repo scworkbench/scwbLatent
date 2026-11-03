@@ -575,26 +575,20 @@
         {
           "name": "reference_chunks",
           "input": "reference_space",
-          "reader": "read_typed_space",
-          "kind": "space",
           "role": "candidate",
           "selection": {
             "policy": "full_input_axis_v1"
           },
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once"
+          "chunk_size_parameter": "chunk_size"
         },
         {
           "name": "query_chunks",
           "input": "query_space",
-          "reader": "read_typed_space",
-          "kind": "space",
           "role": "query",
           "selection": {
             "policy": "full_input_axis_v1"
           },
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once"
+          "chunk_size_parameter": "chunk_size"
         }
       ],
       "publication_policies": [
