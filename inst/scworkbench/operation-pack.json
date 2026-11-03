@@ -1,14 +1,11 @@
 {
-  "schema_version": "scworkbench.operation_pack.v3",
-  "pack_abi_version": "3",
-  "identity_scheme": "scworkbench.operation_pack.canonical_json.v1",
+  "schema_version": "scworkbench.operation_pack.current",
   "namespace": "scwblatent",
-  "package": {"name": "scwbLatent", "version": "0.1.2"},
-  "backend": "R",
-  "compatibility": {
-    "scworkbench": {"minimum": "0.1.1", "maximum_exclusive": "0.2.0"},
-    "pack_abi": {"minimum": "3", "maximum": "3"}
+  "package": {
+    "name": "scwbLatent",
+    "version": "0.1.2"
   },
+  "backend": "R",
   "entry_point": "scwbLatent::register_operation_pack",
   "operations": [
     {
@@ -17,14 +14,45 @@
       "title": "scVI fit",
       "description": "Fit a CPU or one-device GPU scVI model from authenticated count-like matrix chunks and ordered cell metadata, publishing a contained model, latent space, and fit summary.",
       "runner": ".latent_scvi_train",
-      "inputs": [
+      "dependencies": [
         {
-          "name": "matrix",
-          "kind": "matrix",
-          "required": true,
-          "alignment": "cell_and_feature_ordered"
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
         }
       ],
+      "promotion_closure": {
+        "model": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "fit_summary": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "training_membership": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "optimization_trace": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ]
+      },
       "params_schema": {
         "type": "object",
         "properties": {
@@ -151,98 +179,26 @@
         },
         "additionalProperties": false
       },
-      "registry_reads": [
+      "inputs": [
         {
-          "name": "cell_metadata",
-          "category": "authenticated_core_registry_snapshot",
-          "kind": "ordered_cell_metadata",
-          "reader": "read_ordered_cell_metadata",
-          "matrix_input": "matrix",
-          "field_parameters": [
-            {
-              "parameter": "batch_key",
-              "role": "categorical",
-              "cardinality": "zero_or_one"
-            },
-            {
-              "parameter": "categorical_covariates",
-              "role": "categorical",
-              "cardinality": "zero_or_more"
-            },
-            {
-              "parameter": "continuous_covariates",
-              "role": "continuous",
-              "cardinality": "zero_or_more"
-            }
-          ],
-          "row_order": "matrix_effective_cell_order_v1",
-          "missing_value_policy": "preserve_null_v1",
-          "call_discipline": "single_use"
-        }
-      ],
-      "typed_slice_reads": [
-        {
-          "name": "chunks",
-          "input": "matrix",
-          "reader": "read_typed_slices",
+          "name": "matrix",
           "kind": "matrix",
-          "supported_axes": [
-            "cells"
-          ],
-          "chunk_axis": "cells",
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once",
-          "empty_selection_policy": "reject",
-          "duplicate_policy": "reject",
-          "value_policy": "nonnegative_integer_v1",
-          "selection": {
-            "cells": {
-              "policy": "effective_input_axis_v1"
-            },
-            "features": {
-              "policy": "effective_input_axis_v1"
-            }
-          }
-        }
-      ],
-      "dimension_policies": [
-        {
-          "output": "fit_summary",
-          "policy": "data_dependent_table_v1"
-        },
-        {
-          "output": "training_membership",
-          "policy": "data_dependent_table_v1"
-        },
-        {
-          "output": "optimization_trace",
-          "policy": "data_dependent_table_v1"
+          "participation": "selected",
+          "reader_name": "chunks",
+          "block_size_parameter": "chunk_size",
+          "read_mode": "ordered_cells",
+          "value_policy": "nonnegative_integer_v1"
         }
       ],
       "outputs": [
         {
           "name": "space",
-          "category": "materialization",
           "kind": "space",
-          "storage_profile": "space_file_backed_hdf5_v1",
-          "allocated_id_key": "scvi_space_id",
-          "required": true,
-          "promotion_group": "fit",
-          "materialized_by_terminals": [
-            "fit_summary",
-            "model",
-            "optimization_trace",
-            "training_membership"
-          ]
+          "axis_source": "matrix"
         },
         {
           "name": "model",
-          "category": "terminal_artifact",
           "kind": "model_ref",
-          "storage_profile": "model_ref_contained_tree_v1",
-          "allocated_id_key": "scvi_model_id",
-          "required": true,
-          "promotion_group": "fit",
           "matrix_trained_contained_model_closure_policy": {
             "policy": "matrix_trained_contained_model_closure.v1",
             "engine": "scvi",
@@ -262,35 +218,56 @@
         },
         {
           "name": "fit_summary",
-          "category": "terminal_artifact",
           "kind": "obs_table",
-          "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "scvi_fit_summary_id",
-          "required": true,
-          "promotion_group": "fit",
-          "table_type": "scvi_fit_summary"
+          "table_type": "scvi_fit_summary",
+          "entity_kind": "observation"
         },
         {
           "name": "training_membership",
-          "category": "terminal_artifact",
           "kind": "obs_table",
-          "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "scvi_training_membership_id",
-          "required": true,
-          "promotion_group": "fit",
-          "table_type": "scvi_training_membership"
+          "table_type": "scvi_training_membership",
+          "entity_kind": "cell"
         },
         {
           "name": "optimization_trace",
-          "category": "terminal_artifact",
           "kind": "obs_table",
-          "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "scvi_optimization_trace_id",
-          "required": true,
-          "promotion_group": "fit",
-          "table_type": "scvi_optimization_trace"
+          "table_type": "scvi_optimization_trace",
+          "entity_kind": "optimizer_update"
         }
       ],
+      "registry_reads": [
+        {
+          "name": "cell_metadata",
+          "kind": "ordered_cell_metadata",
+          "matrix_input": "matrix",
+          "field_parameters": [
+            {
+              "parameter": "batch_key",
+              "role": "categorical",
+              "cardinality": "zero_or_one"
+            },
+            {
+              "parameter": "categorical_covariates",
+              "role": "categorical",
+              "cardinality": "zero_or_more"
+            },
+            {
+              "parameter": "continuous_covariates",
+              "role": "continuous",
+              "cardinality": "zero_or_more"
+            }
+          ],
+          "row_order": "matrix_effective_cell_order_v1",
+          "missing_value_policy": "preserve_null_v1"
+        }
+      ]
+    },
+    {
+      "name": "peakvi_fit",
+      "qualified_name": "scwblatent::peakvi_fit",
+      "title": "PeakVI CPU fit",
+      "description": "Fit a CPU PeakVI model from authenticated matrix chunks and publish a contained model with a fitted latent space.",
+      "runner": ".latent_peakvi_fit",
       "dependencies": [
         {
           "requirement_id": "cpu",
@@ -304,48 +281,14 @@
         "model": [
           "fit_summary",
           "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
+          "space"
         ],
         "fit_summary": [
           "fit_summary",
           "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
-        ],
-        "training_membership": [
-          "fit_summary",
-          "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
-        ],
-        "optimization_trace": [
-          "fit_summary",
-          "model",
-          "optimization_trace",
-          "space",
-          "training_membership"
+          "space"
         ]
       },
-      "replay_equivalence": {
-        "space": "exact_canonical_value",
-        "model": "loadable_reference",
-        "fit_summary": "exact_canonical_value",
-        "training_membership": "exact_canonical_value",
-        "optimization_trace": "exact_canonical_value"
-      }
-    },
-    {
-      "name": "peakvi_fit",
-      "qualified_name": "scwblatent::peakvi_fit",
-      "title": "PeakVI CPU fit",
-      "description": "Fit a CPU PeakVI model from authenticated matrix chunks and publish a contained model with a fitted latent space.",
-      "runner": ".latent_peakvi_fit",
-      "inputs": [{"name": "matrix", "kind": "matrix", "required": true,
-        "alignment": "cell_and_feature_ordered"}],
       "params_schema": {"type": "object", "properties": {
         "n_latent": {"type": "integer", "minimum": 2, "maximum": 1024, "default": 20},
         "n_layers": {"type": "integer", "minimum": 1, "maximum": 16, "default": 2},
@@ -359,53 +302,49 @@
         "batch_key": {"type": "null", "default": null},
         "use_gpu": {"type": "boolean", "enum": [false], "default": false}
       }, "additionalProperties": false},
-      "typed_slice_reads": [{
-        "name": "chunks", "input": "matrix", "reader": "read_typed_slices",
-        "kind": "matrix", "supported_axes": ["cells"], "chunk_axis": "cells",
-        "chunk_size_parameter": "chunk_size",
-        "call_discipline": "ordered_partition_exactly_once",
-        "empty_selection_policy": "reject", "duplicate_policy": "reject",
-        "selection": {"cells": {"policy": "effective_input_axis_v1"},
-          "features": {"policy": "effective_input_axis_v1"}}
-      }],
-      "dimension_policies": [{"output": "fit_summary",
-        "policy": "data_dependent_table_v1"}],
+      "inputs": [
+        {
+          "name": "matrix",
+          "kind": "matrix",
+          "participation": "selected",
+          "reader_name": "chunks",
+          "block_size_parameter": "chunk_size",
+          "read_mode": "ordered_cells"
+        }
+      ],
       "outputs": [
-        {"name": "space", "category": "materialization", "kind": "space",
-          "storage_profile": "space_file_backed_hdf5_v1",
-          "allocated_id_key": "peakvi_space_id", "required": true,
-          "promotion_group": "fit",
-          "materialized_by_terminals": ["fit_summary", "model"]},
-        {"name": "model", "category": "terminal_artifact",
-          "kind": "model_ref", "storage_profile": "model_ref_contained_tree_v1",
-          "allocated_id_key": "peakvi_model_id", "required": true,
-          "promotion_group": "fit",
+        {
+          "name": "space",
+          "kind": "space",
+          "axis_source": "matrix"
+        },
+        {
+          "name": "model",
+          "kind": "model_ref",
           "matrix_trained_contained_model_closure_policy": {
             "policy": "matrix_trained_contained_model_closure.v1",
-            "engine": "peakvi", "model_type": "peakvi",
-            "primary_path": "model.pt", "source_matrix_input": "matrix",
+            "engine": "peakvi",
+            "model_type": "peakvi",
+            "primary_path": "model.pt",
+            "source_matrix_input": "matrix",
             "paired_space_output": "space",
             "latent_dimensions_parameter": "n_latent",
-            "required_sibling_terminals": ["space", "fit_summary"],
+            "required_sibling_terminals": [
+              "space",
+              "fit_summary"
+            ],
             "file_order": "utf8_path_lexicographic_v1",
             "maximum_file_count": 32,
             "maximum_total_bytes": 1073741824
-          }},
-        {"name": "fit_summary", "category": "terminal_artifact",
-          "kind": "obs_table", "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "peakvi_fit_summary_id", "required": true,
-          "promotion_group": "fit", "table_type": "peakvi_fit_summary"}
-      ],
-      "dependencies": [{"requirement_id": "cpu", "kind": "device_runtime",
-        "name": "cpu", "disposition": "required",
-        "probe": "core_device_availability_v1"}],
-      "promotion_closure": {
-        "model": ["fit_summary", "model", "space"],
-        "fit_summary": ["fit_summary", "model", "space"]
-      },
-      "replay_equivalence": {"space": "exact_canonical_value",
-        "model": "loadable_reference",
-        "fit_summary": "exact_canonical_value"}
+          }
+        },
+        {
+          "name": "fit_summary",
+          "kind": "obs_table",
+          "table_type": "peakvi_fit_summary",
+          "entity_kind": "observation"
+        }
+      ]
     },
     {
       "name": "peakvi_project",
@@ -413,12 +352,21 @@
       "title": "PeakVI CPU transfer projection",
       "description": "Project disjoint query cells through an authenticated transferred PeakVI model without joint refitting.",
       "runner": ".latent_peakvi_project",
-      "inputs": [
-        {"name": "model", "kind": "model_ref", "required": true,
-          "alignment": "model_linked"},
-        {"name": "query_matrix", "kind": "matrix", "required": true,
-          "alignment": "cell_and_feature_ordered"}
+      "dependencies": [
+        {
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
+        }
       ],
+      "promotion_closure": {
+        "projection_summary": [
+          "projection_summary",
+          "space"
+        ]
+      },
       "params_schema": {"type": "object", "properties": {
         "space_id_out": {"type": "string", "minLength": 1},
         "overwrite": {"type": "boolean", "enum": [false], "default": false},
@@ -430,53 +378,62 @@
           "enum": ["operator_verified_source_v1"]}
       }, "required": ["space_id_out", "pickle_execution_trust"],
         "additionalProperties": false},
-      "typed_slice_reads": [{
-        "name": "query_chunks", "input": "query_matrix",
-        "reader": "read_typed_slices", "kind": "matrix",
-        "supported_axes": ["cells"], "chunk_axis": "cells",
-        "chunk_size_parameter": "chunk_size",
-        "call_discipline": "ordered_partition_exactly_once",
-        "empty_selection_policy": "reject", "duplicate_policy": "reject",
-        "selection": {"cells": {"policy": "effective_input_axis_v1"},
-          "features": {"policy": "effective_input_axis_v1"}}
-      }],
-      "self_linked_contained_model_reads": [{
-        "name": "fitted_model", "input": "model",
-        "reader": "read_self_linked_contained_model_payload",
-        "allowed_models": [{"engine": "peakvi", "model_type": "peakvi"}],
-        "linkage_policy": "authenticated_existing_source_and_cell_linkage_v1",
-        "maximum_file_count": 32,
-        "maximum_total_bytes": 1073741824,
-        "call_discipline": "exactly_once"
-      }],
-      "publication_policies": [{
-        "output": "space", "policy": "authenticated_add_or_replace_v1",
-        "target_kind": "space", "target_id_parameter": "space_id_out",
-        "overwrite_parameter": "overwrite",
-        "transaction_scope": "promotion_group_v1"
-      }],
-      "dimension_policies": [{"output": "projection_summary",
-        "policy": "data_dependent_table_v1"}],
-      "outputs": [
-        {"name": "space", "category": "materialization", "kind": "space",
-          "storage_profile": "space_file_backed_hdf5_v1",
-          "allocated_id_key": "peakvi_project_space_id", "required": true,
-          "promotion_group": "project",
-          "materialized_by_terminals": ["projection_summary"]},
-        {"name": "projection_summary", "category": "terminal_artifact",
-          "kind": "obs_table", "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "peakvi_project_summary_id", "required": true,
-          "promotion_group": "project",
-          "table_type": "peakvi_project_summary"}
+      "inputs": [
+        {
+          "name": "model",
+          "kind": "model_ref",
+          "participation": "reference"
+        },
+        {
+          "name": "query_matrix",
+          "kind": "matrix",
+          "participation": "selected",
+          "reader_name": "query_chunks",
+          "block_size_parameter": "chunk_size",
+          "read_mode": "ordered_cells"
+        }
       ],
-      "dependencies": [{"requirement_id": "cpu", "kind": "device_runtime",
-        "name": "cpu", "disposition": "required",
-        "probe": "core_device_availability_v1"}],
-      "promotion_closure": {
-        "projection_summary": ["projection_summary", "space"]
-      },
-      "replay_equivalence": {"space": "exact_canonical_value",
-        "projection_summary": "exact_canonical_value"}
+      "outputs": [
+        {
+          "name": "space",
+          "kind": "space",
+          "axis_source": "query_matrix",
+          "space_id_parameter": "space_id_out"
+        },
+        {
+          "name": "projection_summary",
+          "kind": "obs_table",
+          "table_type": "peakvi_project_summary",
+          "entity_kind": "observation"
+        }
+      ],
+      "self_linked_contained_model_reads": [
+        {
+          "name": "fitted_model",
+          "input": "model",
+          "reader": "read_self_linked_contained_model_payload",
+          "allowed_models": [
+            {
+              "engine": "peakvi",
+              "model_type": "peakvi"
+            }
+          ],
+          "linkage_policy": "authenticated_existing_source_and_cell_linkage_v1",
+          "maximum_file_count": 32,
+          "maximum_total_bytes": 1073741824,
+          "call_discipline": "exactly_once"
+        }
+      ],
+      "publication_policies": [
+        {
+          "output": "space",
+          "policy": "authenticated_add_or_replace_v1",
+          "target_kind": "space",
+          "target_id_parameter": "space_id_out",
+          "overwrite_parameter": "overwrite",
+          "transaction_scope": "promotion_group_v1"
+        }
+      ]
     },
     {
       "name": "model_bound_latent_union",
@@ -484,110 +441,172 @@
       "title": "Model-bound latent-space union",
       "description": "Combine the complete disjoint fitted and projected spaces from one retained model without changing coordinates.",
       "runner": ".latent_model_bound_latent_union",
-      "inputs": [
-        {"name": "reference_space", "kind": "space", "required": true,
-          "alignment": "cell_ordered"},
-        {"name": "query_space", "kind": "space", "required": true,
-          "alignment": "cell_ordered"},
-        {"name": "model", "kind": "model_ref", "required": true,
-          "alignment": "model_linked"},
-        {"name": "projection_summary", "kind": "obs_table", "required": true,
-          "alignment": "none"}
+      "dependencies": [
+        {
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
+        }
       ],
+      "promotion_closure": {
+        "union_summary": [
+          "space",
+          "union_summary"
+        ]
+      },
       "params_schema": {"type": "object", "properties": {
         "space_id_out": {"type": "string", "minLength": 1},
         "overwrite": {"type": "boolean", "enum": [false], "default": false},
         "chunk_size": {"type": "integer", "minimum": 1,
           "maximum": 4096, "default": 256}
       }, "required": ["space_id_out"], "additionalProperties": false},
-      "typed_space_reads": [
-        {"name": "reference_chunks", "input": "reference_space",
-          "reader": "read_typed_space", "kind": "space", "role": "candidate",
-          "selection": {"policy": "full_input_axis_v1"},
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once"},
-        {"name": "query_chunks", "input": "query_space",
-          "reader": "read_typed_space", "kind": "space", "role": "query",
-          "selection": {"policy": "full_input_axis_v1"},
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once"}
-      ],
-      "producer_lineage_reads": [{
-        "name": "projection_lineage",
-        "reader": "read_producer_transition_lineage",
-        "query_space_input": "query_space",
-        "summary_input": "projection_summary",
-        "model_input": "model",
-        "fitted_space_input": "reference_space",
-        "source_policy": "accepted_staged_or_retained_v1",
-        "call_discipline": "exactly_once"
-      }],
-      "self_linked_contained_model_reads": [{
-        "name": "fitted_model", "input": "model",
-        "reader": "read_self_linked_contained_model_payload",
-        "allowed_models": [
-          {"engine": "peakvi", "model_type": "peakvi"},
-          {"engine": "scvi", "model_type": "scvi"},
-          {"engine": "scvi", "model_type": "scvi_train"}
-        ],
-        "linkage_policy": "authenticated_existing_source_and_cell_linkage_v1",
-        "maximum_file_count": 32,
-        "maximum_total_bytes": 1073741824,
-        "call_discipline": "exactly_once"
-      }],
-      "derived_cell_output_axes": [{
-        "schema": "scworkbench.operation_pack.derived_cell_output_axis.v1",
-        "name": "union_cells",
-        "derivation_mode": "declared_ordered_unique_union_v1",
-        "source": {"mode": "static_typed_space_union_v1",
-          "typed_space_reads": ["reference_chunks", "query_chunks"],
-          "projection": "space_cell_axis_v1",
-          "overlap_policy": "reject_any_overlap_v1"},
-        "linked_outputs": [{"name": "space",
-          "shape": "one_per_cell_space_v1",
-          "row_order": "sealed_cell_axis_order_v1",
-          "missing_values": "forbidden",
-          "dimension_source": {"mode": "typed_space_read_v1",
-            "read": "reference_chunks"}}],
-        "limits": {"minimum_cells": 1, "maximum_cells": 10000000,
-          "maximum_source_axes": 2,
-          "maximum_source_memberships": 20000000,
-          "maximum_linked_outputs": 1},
-        "call_discipline": "declare_once_seal_before_linked_output_v1",
-        "closure_policy": "all_linked_outputs_and_axis_observation_required_v1",
-        "declaration_identity": {
-          "scheme": "scworkbench.operation_pack.derived_cell_output_axis.v1",
-          "scope": "derived cell output axis declaration excluding declaration_identity",
-          "sha256": "9e4ed8def0843f7abc64e136d24eea5cc7a7a628731be568232428b519028c63"
+      "inputs": [
+        {
+          "name": "reference_space",
+          "kind": "space",
+          "participation": "reference"
+        },
+        {
+          "name": "query_space",
+          "kind": "space",
+          "participation": "reference"
+        },
+        {
+          "name": "model",
+          "kind": "model_ref",
+          "participation": "reference"
+        },
+        {
+          "name": "projection_summary",
+          "kind": "obs_table",
+          "participation": "reference"
         }
-      }],
-      "publication_policies": [{"output": "space",
-        "policy": "authenticated_add_or_replace_v1",
-        "target_kind": "space", "target_id_parameter": "space_id_out",
-        "overwrite_parameter": "overwrite",
-        "transaction_scope": "promotion_group_v1"}],
-      "dimension_policies": [{"output": "union_summary",
-        "policy": "data_dependent_table_v1"}],
-      "outputs": [
-        {"name": "space", "category": "materialization", "kind": "space",
-          "storage_profile": "space_file_backed_hdf5_v1",
-          "allocated_id_key": "model_bound_union_space_id",
-          "required": true, "promotion_group": "union",
-          "materialized_by_terminals": ["union_summary"]},
-        {"name": "union_summary", "category": "terminal_artifact",
-          "kind": "obs_table", "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "model_bound_union_summary_id",
-          "required": true, "promotion_group": "union",
-          "table_type": "model_bound_latent_union_summary"}
       ],
-      "dependencies": [{"requirement_id": "cpu", "kind": "device_runtime",
-        "name": "cpu", "disposition": "required",
-        "probe": "core_device_availability_v1"}],
-      "promotion_closure": {
-        "union_summary": ["space", "union_summary"]
-      },
-      "replay_equivalence": {"space": "exact_canonical_value",
-        "union_summary": "exact_canonical_value"}
+      "outputs": [
+        {
+          "name": "space",
+          "kind": "space",
+          "axis_source": "reference_space",
+          "space_id_parameter": "space_id_out"
+        },
+        {
+          "name": "union_summary",
+          "kind": "obs_table",
+          "table_type": "model_bound_latent_union_summary",
+          "entity_kind": "space"
+        }
+      ],
+      "self_linked_contained_model_reads": [
+        {
+          "name": "fitted_model",
+          "input": "model",
+          "reader": "read_self_linked_contained_model_payload",
+          "allowed_models": [
+            {
+              "engine": "peakvi",
+              "model_type": "peakvi"
+            },
+            {
+              "engine": "scvi",
+              "model_type": "scvi"
+            },
+            {
+              "engine": "scvi",
+              "model_type": "scvi_train"
+            }
+          ],
+          "linkage_policy": "authenticated_existing_source_and_cell_linkage_v1",
+          "maximum_file_count": 32,
+          "maximum_total_bytes": 1073741824,
+          "call_discipline": "exactly_once"
+        }
+      ],
+      "producer_lineage_reads": [
+        {
+          "name": "projection_lineage",
+          "reader": "read_producer_transition_lineage",
+          "query_space_input": "query_space",
+          "summary_input": "projection_summary",
+          "model_input": "model",
+          "fitted_space_input": "reference_space",
+          "source_policy": "accepted_staged_or_retained_v1",
+          "call_discipline": "exactly_once"
+        }
+      ],
+      "derived_cell_output_axes": [
+        {
+          "name": "union_cells",
+          "derivation_mode": "declared_ordered_unique_union_v1",
+          "source": {
+            "mode": "static_typed_space_union_v1",
+            "typed_space_reads": [
+              "reference_chunks",
+              "query_chunks"
+            ],
+            "projection": "space_cell_axis_v1",
+            "overlap_policy": "reject_any_overlap_v1"
+          },
+          "linked_outputs": [
+            {
+              "name": "space",
+              "shape": "one_per_cell_space_v1",
+              "row_order": "sealed_cell_axis_order_v1",
+              "missing_values": "forbidden",
+              "dimension_source": {
+                "mode": "typed_space_read_v1",
+                "read": "reference_chunks"
+              }
+            }
+          ],
+          "limits": {
+            "minimum_cells": 1,
+            "maximum_cells": 10000000,
+            "maximum_source_axes": 2,
+            "maximum_source_memberships": 20000000,
+            "maximum_linked_outputs": 1
+          },
+          "call_discipline": "declare_once_seal_before_linked_output_v1",
+          "closure_policy": "all_linked_outputs_and_axis_observation_required_v1"
+        }
+      ],
+      "space_reads": [
+        {
+          "name": "reference_chunks",
+          "input": "reference_space",
+          "reader": "read_typed_space",
+          "kind": "space",
+          "role": "candidate",
+          "selection": {
+            "policy": "full_input_axis_v1"
+          },
+          "chunk_size_parameter": "chunk_size",
+          "call_discipline": "ordered_partition_exactly_once"
+        },
+        {
+          "name": "query_chunks",
+          "input": "query_space",
+          "reader": "read_typed_space",
+          "kind": "space",
+          "role": "query",
+          "selection": {
+            "policy": "full_input_axis_v1"
+          },
+          "chunk_size_parameter": "chunk_size",
+          "call_discipline": "ordered_partition_exactly_once"
+        }
+      ],
+      "publication_policies": [
+        {
+          "output": "space",
+          "policy": "authenticated_add_or_replace_v1",
+          "target_kind": "space",
+          "target_id_parameter": "space_id_out",
+          "overwrite_parameter": "overwrite",
+          "transaction_scope": "promotion_group_v1"
+        }
+      ]
     },
     {
       "name": "scvi_project",
@@ -595,20 +614,21 @@
       "title": "Frozen scVI query",
       "description": "Infer disjoint query cells through an authenticated scVI model without adaptation; return latent coordinates.",
       "runner": ".latent_scvi_project",
-      "inputs": [
+      "dependencies": [
         {
-          "name": "query_matrix",
-          "kind": "matrix",
-          "required": true,
-          "alignment": "cell_and_feature_ordered"
-        },
-        {
-          "name": "model",
-          "kind": "model_ref",
-          "required": true,
-          "alignment": "model_linked"
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
         }
       ],
+      "promotion_closure": {
+        "projection_summary": [
+          "projection_summary",
+          "space"
+        ]
+      },
       "params_schema": {
         "type": "object",
         "properties": {
@@ -665,29 +685,34 @@
         ],
         "additionalProperties": false
       },
-      "typed_slice_reads": [
+      "inputs": [
         {
-          "name": "query_chunks",
-          "input": "query_matrix",
-          "reader": "read_typed_slices",
+          "name": "query_matrix",
           "kind": "matrix",
-          "supported_axes": [
-            "cells"
-          ],
-          "chunk_axis": "cells",
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once",
-          "empty_selection_policy": "reject",
-          "duplicate_policy": "reject",
-          "selection": {
-            "cells": {
-              "policy": "effective_input_axis_v1"
-            },
-            "features": {
-              "policy": "effective_input_axis_v1"
-            }
-          },
+          "participation": "selected",
+          "reader_name": "query_chunks",
+          "block_size_parameter": "chunk_size",
+          "read_mode": "ordered_cells",
           "value_policy": "nonnegative_integer_v1"
+        },
+        {
+          "name": "model",
+          "kind": "model_ref",
+          "participation": "reference"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "space",
+          "kind": "space",
+          "axis_source": "query_matrix",
+          "space_id_parameter": "space_id_out"
+        },
+        {
+          "name": "projection_summary",
+          "kind": "obs_table",
+          "table_type": "scvi_project_summary",
+          "entity_kind": "observation"
         }
       ],
       "self_linked_contained_model_reads": [
@@ -716,56 +741,7 @@
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
         }
-      ],
-      "dimension_policies": [
-        {
-          "output": "projection_summary",
-          "policy": "data_dependent_table_v1"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "space",
-          "category": "materialization",
-          "kind": "space",
-          "storage_profile": "space_file_backed_hdf5_v1",
-          "allocated_id_key": "scvi_project_space_id",
-          "required": true,
-          "promotion_group": "project",
-          "materialized_by_terminals": [
-            "projection_summary"
-          ]
-        },
-        {
-          "name": "projection_summary",
-          "category": "terminal_artifact",
-          "kind": "obs_table",
-          "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "scvi_project_summary_id",
-          "required": true,
-          "promotion_group": "project",
-          "table_type": "scvi_project_summary"
-        }
-      ],
-      "dependencies": [
-        {
-          "requirement_id": "cpu",
-          "kind": "device_runtime",
-          "name": "cpu",
-          "disposition": "required",
-          "probe": "core_device_availability_v1"
-        }
-      ],
-      "promotion_closure": {
-        "projection_summary": [
-          "projection_summary",
-          "space"
-        ]
-      },
-      "replay_equivalence": {
-        "space": "exact_canonical_value",
-        "projection_summary": "exact_canonical_value"
-      }
+      ]
     },
     {
       "name": "scvi_project_decode",
@@ -773,20 +749,33 @@
       "title": "Frozen scVI query and normalized decode",
       "description": "Infer disjoint query cells through an authenticated scVI model without adaptation; return latent coordinates and posterior-mean normalized expression over the complete fitted feature universe.",
       "runner": ".latent_scvi_project_decode",
-      "inputs": [
+      "dependencies": [
         {
-          "name": "query_matrix",
-          "kind": "matrix",
-          "required": true,
-          "alignment": "cell_and_feature_ordered"
+          "requirement_id": "cpu",
+          "kind": "device_runtime",
+          "name": "cpu",
+          "disposition": "required",
+          "probe": "core_device_availability_v1"
         },
         {
-          "name": "model",
-          "kind": "model_ref",
-          "required": true,
-          "alignment": "model_linked"
+          "requirement_id": "scworkbench_matrix_layer",
+          "kind": "r_package",
+          "name": "scworkbench",
+          "version": {
+            "scheme": "r_package_version_constraint_v1",
+            "specifier": ">=0.1.1,<0.2.0"
+          },
+          "disposition": "required",
+          "import_probe": "wb_matrix_layer_semantics"
         }
       ],
+      "promotion_closure": {
+        "projection_summary": [
+          "normalized_expression",
+          "projection_summary",
+          "space"
+        ]
+      },
       "params_schema": {
         "type": "object",
         "properties": {
@@ -854,29 +843,42 @@
         ],
         "additionalProperties": false
       },
-      "typed_slice_reads": [
+      "inputs": [
         {
-          "name": "query_chunks",
-          "input": "query_matrix",
-          "reader": "read_typed_slices",
+          "name": "query_matrix",
           "kind": "matrix",
-          "supported_axes": [
-            "cells"
-          ],
-          "chunk_axis": "cells",
-          "chunk_size_parameter": "chunk_size",
-          "call_discipline": "ordered_partition_exactly_once",
-          "empty_selection_policy": "reject",
-          "duplicate_policy": "reject",
-          "selection": {
-            "cells": {
-              "policy": "effective_input_axis_v1"
-            },
-            "features": {
-              "policy": "effective_input_axis_v1"
-            }
-          },
+          "participation": "selected",
+          "reader_name": "query_chunks",
+          "block_size_parameter": "chunk_size",
+          "read_mode": "ordered_cells",
           "value_policy": "nonnegative_integer_v1"
+        },
+        {
+          "name": "model",
+          "kind": "model_ref",
+          "participation": "reference"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "space",
+          "kind": "space",
+          "axis_source": "query_matrix",
+          "space_id_parameter": "space_id_out"
+        },
+        {
+          "name": "normalized_expression",
+          "kind": "matrix",
+          "axis_source": "query_matrix",
+          "matrix_id_parameter": "output_matrix_id",
+          "overwrite_parameter": "overwrite",
+          "layer": "relative_expression"
+        },
+        {
+          "name": "projection_summary",
+          "kind": "obs_table",
+          "table_type": "scvi_project_summary",
+          "entity_kind": "observation"
         }
       ],
       "self_linked_contained_model_reads": [
@@ -912,106 +914,6 @@
           "target_id_parameter": "output_matrix_id",
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
-        }
-      ],
-      "dimension_policies": [
-        {
-          "output": "projection_summary",
-          "policy": "data_dependent_table_v1"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "space",
-          "category": "materialization",
-          "kind": "space",
-          "storage_profile": "space_file_backed_hdf5_v1",
-          "allocated_id_key": "scvi_project_decode_space_id",
-          "required": true,
-          "promotion_group": "project",
-          "materialized_by_terminals": [
-            "projection_summary"
-          ]
-        },
-        {
-          "name": "normalized_expression",
-          "category": "materialization",
-          "kind": "matrix",
-          "storage_profile": "matrix_backed_chunked_v1",
-          "allocated_id_key": "scvi_decoded_matrix_id",
-          "required": true,
-          "promotion_group": "project",
-          "materialized_by_terminals": [
-            "projection_summary"
-          ],
-          "fragment_policy": {
-            "policy": "staged_matrix_fragments_v1",
-            "source_input": "query_matrix",
-            "source_typed_slice_read": "query_chunks",
-            "fragment_axis": "cells",
-            "fragment_order": "source_fragment_then_part_v1",
-            "feature_coverage": "exact_source_feature_order_v1",
-            "cell_coverage": "exact_source_cell_order_partition_v1",
-            "source_fragment_binding": "single_parent_no_crossing_v1",
-            "minimum_fragment_count": 1
-          }
-        },
-        {
-          "name": "projection_summary",
-          "category": "terminal_artifact",
-          "kind": "obs_table",
-          "storage_profile": "terminal_primitive_v1",
-          "allocated_id_key": "scvi_project_decode_summary_id",
-          "required": true,
-          "promotion_group": "project",
-          "table_type": "scvi_project_summary"
-        }
-      ],
-      "dependencies": [
-        {
-          "requirement_id": "cpu",
-          "kind": "device_runtime",
-          "name": "cpu",
-          "disposition": "required",
-          "probe": "core_device_availability_v1"
-        },
-        {
-          "requirement_id": "scworkbench_matrix_layer",
-          "kind": "r_package",
-          "name": "scworkbench",
-          "version": {
-            "scheme": "r_package_version_constraint_v1",
-            "specifier": ">=0.1.1,<0.2.0"
-          },
-          "disposition": "required",
-          "import_probe": "wb_matrix_layer_semantics"
-        }
-      ],
-      "promotion_closure": {
-        "projection_summary": [
-          "normalized_expression",
-          "projection_summary",
-          "space"
-        ]
-      },
-      "replay_equivalence": {
-        "space": "exact_canonical_value",
-        "projection_summary": "exact_canonical_value",
-        "normalized_expression": "exact_canonical_value"
-      },
-      "retained_parameters": [
-        {
-          "name": "output_matrix_id",
-          "source": "effective_parameter_value",
-          "parameter": "output_matrix_id",
-          "required": true
-        },
-        {
-          "name": "matrix_layer",
-          "source": "output_meta",
-          "output": "normalized_expression",
-          "field": "matrix_layer_semantics_v1",
-          "required": true
         }
       ]
     }

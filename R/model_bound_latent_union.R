@@ -28,8 +28,8 @@
   lineage <- readers$projection_lineage()
   model <- readers$fitted_model()
   projection <- readers$projection_summary()
-  reference_grant <- context$typed_space_reads$reference_chunks
-  query_grant <- context$typed_space_reads$query_chunks
+  reference_grant <- context$space_reads$reference_chunks
+  query_grant <- context$space_reads$query_chunks
   reference <- .latent_union_read_space(readers$reference_chunks,
     reference_grant)
   query <- .latent_union_read_space(readers$query_chunks, query_grant)
@@ -98,9 +98,7 @@
         coordinate_operation = "row_bind_without_transformation",
         projection_receipt_type = expected_type,
         projection_mode = "transform_without_refit")))
-  declaration <- scworkbench::wb_derived_cell_output_axis_declaration(
-    context$derived_cell_output_axis_grants[[1L]], final_cells,
+  writers$declare_cell_output_axis("union_cells", final_cells,
     member_selections = list(rownames(reference), rownames(query)))
-  list(status = "ok", derived_cell_output_axis_declarations =
-    list(declaration))
+  invisible(NULL)
 }

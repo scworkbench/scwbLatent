@@ -23,7 +23,7 @@
   dir.create(stage, recursive = TRUE)
   on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
   staged <- .latent_stage_matrix(readers$chunks,
-    context$typed_slice_reads$chunks, params$chunk_size, stage)
+    context$inputs$matrix, params$chunk_size, stage)
   computed <- .latent_private_compute(.latent_fit_request(params, staged),
     stage, staged)
   if (!isTRUE(computed$response$trained) ||
@@ -84,7 +84,7 @@
       !identical(as.character(model$model_source_linkage$schema)[1],
         "scworkbench.operation_pack.matrix_model_source_linkage.v1"))
     .latent_fail("project requires a matrix-trained authenticated G1 model")
-  capability <- context$typed_slice_reads$query_chunks
+  capability <- context$inputs$query_matrix
   query_cells <- as.character(capability$cells)
   if (length(intersect(query_cells, as.character(model$fitted_cells))))
     .latent_fail("project query overlaps the fitted reference axis")

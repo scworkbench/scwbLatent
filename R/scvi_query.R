@@ -16,7 +16,7 @@
       !identical(model$model_source_linkage$schema,
         "scworkbench.operation_pack.matrix_model_source_linkage.v1"))
     .latent_fail("scVI query requires an authenticated matrix-trained model")
-  capability <- context$typed_slice_reads$query_chunks
+  capability <- context$inputs$query_matrix
   if (length(intersect(as.character(capability$cells),
       as.character(model$fitted_cells))))
     .latent_fail("scVI query overlaps the fitted reference axis")
@@ -77,13 +77,9 @@
     dimnames(values) <- list(features, cells)
     # Query grants were consumed by staging. Publish the owned decoder array
     # in the issued source-fragment order without rereading any source chunk.
-    handle <- writers$open_matrix_fragments("normalized_expression")
-    for (source in handle$source_fragments) {
-      ids <- cells[seq.int(source$cell_start, length.out = source$cell_count)]
-      for (part in scworkbench::wb_partition_axis(ids, params$chunk_size)) {
-        handle$write_fragment(source$ordinal, values[, part, drop = FALSE],
-          features, part)
-      }
+    handle <- writers$open_matrix("normalized_expression")
+    for (part in scworkbench::wb_partition_axis(cells, params$chunk_size)) {
+      handle$write_block(values[, part, drop = FALSE], features, part)
     }
     handle$finish(semantic_metadata = list(
       matrix_layer_semantics_v1 = scworkbench::wb_matrix_layer_semantics(

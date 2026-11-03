@@ -10,7 +10,7 @@
   dir.create(stage, recursive = TRUE)
   on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
   staged <- .latent_stage_matrix(readers$chunks,
-    context$typed_slice_reads$chunks, params$chunk_size, stage)
+    context$inputs$matrix, params$chunk_size, stage)
   metadata <- readers$cell_metadata()
   cells <- as.character(unlist(metadata$cell_id, use.names = FALSE))
   if (!identical(metadata$schema,
