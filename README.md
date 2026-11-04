@@ -16,6 +16,15 @@ The finite migration qualification uses the existing CPU container runtime.
 The retained GPU interface still requires an allocated, visible CUDA device;
 CPU qualification does not qualify GPU execution.
 
+The current-contract PeakVI device correction restores the shipped fit/project
+choice without reverting this six-operation pack to the earlier ABI. Both
+operations default to CPU; explicit `use_gpu = TRUE` selects one visible CUDA
+device and fails if it is unavailable or unusable. Projection never trains.
+Fit/project summaries record the requested and observed model, training/load,
+and latent-encoder devices. This does not add GPU support to the newer query
+or decode operations. See `docs/peakvi_gpu_qualification.md` for the exact small
+qualification procedure and its limits.
+
 `peakvi_fit` consumes one authenticated matrix through ordered, exactly-once
 typed slices. It emits a fitted file-backed latent space, contained PeakVI
 model, and fit summary in one promotion group. `peakvi_project` consumes a

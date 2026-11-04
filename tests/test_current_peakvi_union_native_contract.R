@@ -1,6 +1,6 @@
-# One existing tiny CPU fit/project/union case; no historical study or GPU claim.
+# One existing tiny fit/project/union case; CPU default and explicit GPU opt-in.
 # The current native campaign may resume union from the already retained fit/project.
-test_current_peakvi_union_native_contract <- function(output_root) {
+test_current_peakvi_union_native_contract <- function(output_root, use_gpu = FALSE, check_unavailable = FALSE) {
   library(scworkbench)
 wb_operation_pack_load('scwbLatent')
 root<-output_root;dir.create(root,recursive=TRUE,showWarnings=FALSE)
@@ -13,7 +13,17 @@ y<-matrix(seq_len(32*8)%%7+1,32,dimnames=list(features,query))
 wb_attach_matrix(b,'ATAC_reference',Matrix::Matrix(x,sparse=TRUE),feature_type='peak',cell_ids=ref)
 wb_attach_matrix(b,'ATAC_query',Matrix::Matrix(y,sparse=TRUE),feature_type='peak',cell_ids=query)
 wb_attach_matrix(b,'bad_order',Matrix::Matrix(y[rev(features),],sparse=TRUE),feature_type='peak',cell_ids=query)
-fit<-wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_fit',inputs=list(matrix='ATAC_reference',n_latent=2L,n_layers=1L,n_hidden=16L,max_epochs=1L,chunk_size=5L,cell_set='all',min_cells=1L))
+fit_inputs<-list(matrix='ATAC_reference',n_latent=2L,n_layers=1L,n_hidden=16L,max_epochs=1L,chunk_size=5L,cell_set='all',min_cells=1L,use_gpu=use_gpu)
+if(check_unavailable){
+ before<-wb_operation_pack_sdk_state(b)
+ rejected<-tryCatch(wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_fit',inputs=modifyList(fit_inputs,list(use_gpu=TRUE))),error=identity)
+ stopifnot(inherits(rejected,'error'),grepl('GPU requested',conditionMessage(rejected),fixed=TRUE),identical(before,wb_operation_pack_sdk_state(b)))
+ cat('UNAVAILABLE_GPU_FIT_REJECTED_ZERO_LOGICAL_RESIDUE\n')
+}
+fit<-wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_fit',inputs=fit_inputs)
+expected_device<-if(use_gpu)'cuda:0'else'cpu'
+fit_summary<-fit$run$outputs$fit_summary$table
+stopifnot(identical(fit_summary$use_gpu,use_gpu),identical(fit_summary$requested_device,expected_device),identical(fit_summary$observed_training_device,expected_device),identical(fit_summary$observed_latent_device,expected_device),fit_summary$completed_epochs==1L,fit_summary$training_batches_observed>=1L)
 p<-wb_session_promote_current(b,fit$session,outputs=c('model','fit_summary'));stopifnot(all(p$promoted$status=='ok'),nrow(p$promoted)==3L)
 model_id<-p$promoted$artifact_id[p$promoted$output=='model'][[1]]
 model<-wb_art_load(b,model_id,expected_kind='model_ref');ref_id<-model$model_space_id
@@ -22,8 +32,14 @@ stopifnot(model$model_linkage$source_matrix_id=='ATAC_reference',model$model_lin
 invisible(wb_session_discard(fit$session))
 inventory<-function()list(spaces=wb_spaces(b)$space_id,artifacts=wb_art_list(b)$artifact_id,matrices=wb_matrices(b)$matrix_id)
 reject<-function(f,label){base<-inventory();e<-tryCatch(f(),error=identity);stopifnot(inherits(e,'error'),identical(base,inventory()));cat('EXPECTED_REJECTION',label,conditionMessage(e),'\n')}
-args<-list(model=wb_ref_artifact(model_id,'model'),query_matrix='ATAC_query',space_id_out='union_query',chunk_size=4L,cell_set='all',min_cells=1L,pickle_execution_trust='operator_verified_source_v1')
+args<-list(model=wb_ref_artifact(model_id,'model'),query_matrix='ATAC_query',space_id_out='union_query',chunk_size=4L,cell_set='all',min_cells=1L,pickle_execution_trust='operator_verified_source_v1',use_gpu=use_gpu)
 for(change in list(list(pickle_execution_trust='unverified'),list(query_matrix='ATAC_reference'),list(query_matrix='bad_order')))reject(function()wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_project',inputs=modifyList(args,change)),'query-boundary')
+if(check_unavailable){
+ before<-wb_operation_pack_sdk_state(b)
+ rejected<-tryCatch(wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_project',inputs=modifyList(args,list(use_gpu=TRUE))),error=identity)
+ stopifnot(inherits(rejected,'error'),grepl('GPU requested',conditionMessage(rejected),fixed=TRUE),identical(before,wb_operation_pack_sdk_state(b)),identical(tools::md5sum(list.files(model$model_path,recursive=TRUE,full.names=TRUE)),model_before))
+ cat('UNAVAILABLE_GPU_PROJECT_REJECTED_ZERO_LOGICAL_RESIDUE\n')
+}
 base<-inventory()
 options(scworkbench.operation_pack_v2_test_hook=function(event,...)if(identical(event,'before_publication'))stop('peakvi injected publication fault'))
 fault<-tryCatch(wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_project',inputs=args),error=identity)
@@ -32,6 +48,8 @@ stopifnot(inherits(fault,'error'),grepl('peakvi injected publication fault',cond
 cat('EXPECTED_ATOMIC_PUBLICATION_FAULT peakvi\n')
 project<-wb_session_run_op(wb_session_new(),b,'scwblatent::peakvi_project',inputs=args)
 project_values<-wb_space(wb_session_view(project$session),'union_query')
+projection_summary<-project$run$outputs$projection_summary$table
+stopifnot(identical(projection_summary$use_gpu,use_gpu),identical(projection_summary$requested_device,expected_device),identical(projection_summary$observed_latent_device,expected_device),identical(projection_summary$model_load_device,expected_device),projection_summary$transformation=='transfer_without_refit')
 union_args<-list(reference_space=ref_id,query_space='union_query',model=wb_ref_artifact(model_id,'model'),projection_summary=wb_ref_run(project$run$run_id,'projection_summary'),cell_set='all',min_cells=1L,space_id_out='staged_union',chunk_size=4L)
 reject(function()wb_session_run_op(project$session,b,'scwblatent::model_bound_latent_union',inputs=union_args),'retained-lineage-required')
 p<-wb_session_promote_current(b,project$session,outputs='projection_summary');stopifnot(all(p$promoted$status=='ok'),nrow(p$promoted)==2L)
@@ -59,9 +77,9 @@ stopifnot(identical(wb_space(b,ref_id),reference),identical(wb_space(b,'union_qu
 oracle<-file.path(root,'oracle');dir.create(oracle);fs::dir_copy(model$model_path,file.path(oracle,'model_input'))
 for(n in c('reference','query')){ids<-if(n=='reference')ref else query;v<-if(n=='reference')x else y;Matrix::writeMM(Matrix::Matrix(v,sparse=TRUE),file.path(oracle,paste0(n,'.mtx')));writeLines(ids,file.path(oracle,paste0(n,'_cells.txt')));coords<-if(n=='reference')reference else project_values;write.table(as.matrix(coords[,-1,drop=FALSE]),file.path(oracle,paste0(n,'_latent.tsv')),sep='\t',quote=FALSE,row.names=FALSE,col.names=FALSE)}
 writeLines(features,file.path(oracle,'features.txt'))
-saveRDS(list(model_id=model_id,reference_id=ref_id,project_summary=summary_id,reference=reference,query=project_values,union=u,fit_params=fit$run$params),file.path(root,'expected.rds'))
+saveRDS(list(model_id=model_id,reference_id=ref_id,project_summary=summary_id,reference=reference,query=project_values,union=u,fit_params=fit$run$params,fit_summary=fit_summary,projection_summary=projection_summary,use_gpu=use_gpu,unavailable_gpu_rejection_and_CPU_retry=check_unavailable),file.path(root,'expected.rds'))
 stopifnot(isTRUE(wb_finalize_recipient_bundle(b)$ready));wb_close_bundle(b);fs::dir_copy(file.path(root,'bundle'),file.path(root,'relocated'))
-cat('REAL_PEAKVI_FIT_PROJECT_AND_RETAINED_UNION_PASS\n')
+cat(if(use_gpu)'REAL_GPU_PEAKVI_FIT_PROJECT_AND_RETAINED_UNION_PASS\n'else'REAL_CPU_PEAKVI_FIT_PROJECT_AND_RETAINED_UNION_PASS\n')
 
 TRUE
 }

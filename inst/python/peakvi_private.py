@@ -1,4 +1,4 @@
-"""Private, unregistered CPU PeakVI fit/project computation for scwbLatent.
+"""Private, unregistered one-device PeakVI fit/project computation for scwbLatent.
 
 All inputs are typed files below one caller-owned private stage. This process
 has no bundle, registry, provenance, or publication authority. The R pack and
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from collections.abc import Mapping
 import hashlib
 import json
 import os
@@ -122,6 +123,7 @@ def _request(stage: Path) -> dict[str, Any]:
             "early_stopping",
             "seed",
             "model_input_dir",
+            "use_gpu",
         },
         "PeakVI request",
     )
@@ -130,6 +132,9 @@ def _request(stage: Path) -> dict[str, Any]:
         "project",
     }:
         raise PrivatePeakVIError("unsupported private PeakVI schema or operation")
+    request.setdefault("use_gpu", False)
+    if not isinstance(request["use_gpu"], bool):
+        raise PrivatePeakVIError("use_gpu must be boolean")
     operation = request["operation"]
     if operation == "fit" and "model_input_dir" in request:
         raise PrivatePeakVIError("fit must not receive a model input")
@@ -272,6 +277,140 @@ def _latent(stage: Path, cells: list[str], matrix: np.ndarray) -> tuple[str, str
     return path.name, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _select_device(torch, use_gpu: bool) -> str:
+    if not use_gpu:
+        return "cpu"
+    if not torch.cuda.is_available() or torch.cuda.device_count() < 1:
+        raise PrivatePeakVIError(
+            "GPU requested but no CUDA device is available to PyTorch"
+        )
+    try:
+        probe = torch.empty(1, device="cuda:0")
+        probe.add_(1)
+        torch.cuda.synchronize(0)
+        del probe
+    except Exception as error:
+        raise PrivatePeakVIError(
+            f"GPU requested but CUDA device is unusable: {error}"
+        ) from error
+    return "gpu"
+
+
+def _device_observer(torch):
+    from lightning.pytorch import Callback
+
+    class DeviceObserver(Callback):
+        def __init__(self):
+            self.device = None
+            self.batches = 0
+
+        def on_train_batch_start(self, trainer, pl_module, batch, batch_idx):
+            if not isinstance(batch, Mapping):
+                raise PrivatePeakVIError(
+                    "PeakVI training batch has no observable tensor device"
+                )
+            devices = {
+                value.device
+                for value in batch.values()
+                if isinstance(value, torch.Tensor)
+            }
+            if len(devices) != 1 or next(iter(devices)) != pl_module.device:
+                raise PrivatePeakVIError(
+                    "PeakVI training batch and model devices differ"
+                )
+            device = next(iter(devices))
+            if self.device is not None and device != self.device:
+                raise PrivatePeakVIError(
+                    "PeakVI training device changed between batches"
+                )
+            self.device = device
+            self.batches += 1
+
+    return DeviceObserver()
+
+
+def _training_evidence(
+    model, observer, torch, use_gpu: bool, max_epochs: int
+) -> dict[str, Any]:
+    trainer = model.trainer
+    root_device = trainer.strategy.root_device
+    expected = "cuda" if use_gpu else "cpu"
+    completed = trainer.fit_loop.epoch_progress.current.completed
+    if (
+        observer.batches < 1
+        or observer.device is None
+        or observer.device != root_device
+        or root_device.type != expected
+        or trainer.num_devices != 1
+        or type(completed) is not int
+        or not 1 <= completed <= max_epochs
+    ):
+        raise PrivatePeakVIError(
+            "PeakVI trainer did not prove the requested one-device fit"
+        )
+    index = root_device.index if use_gpu else None
+    if use_gpu and index is None:
+        raise PrivatePeakVIError("PeakVI trainer did not report its CUDA device index")
+    capability = torch.cuda.get_device_capability(index) if use_gpu else None
+    return {
+        "observed_training_device": str(observer.device),
+        "trainer_root_device": str(root_device),
+        "training_device_type": root_device.type,
+        "training_device_index": index,
+        "training_batches_observed": observer.batches,
+        "completed_epochs": completed,
+        "torch_version": torch.__version__,
+        "torch_cuda_version": torch.version.cuda,
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
+        "gpu_name": torch.cuda.get_device_name(index) if use_gpu else "",
+        "gpu_compute_capability": f"{capability[0]}.{capability[1]}" if use_gpu else "",
+    }
+
+
+def _latent_on_device(model, torch, use_gpu: bool):
+    """Observe actual encoder input tensors after scvi's auto_move_data step."""
+    expected = torch.device("cuda:0" if use_gpu else "cpu")
+    if model.module.device != expected:
+        raise PrivatePeakVIError("PeakVI model differs from requested inference device")
+    observed_batches = 0
+
+    def observe(module, args):
+        nonlocal observed_batches
+        devices = {value.device for value in args if isinstance(value, torch.Tensor)}
+        if devices != {expected}:
+            raise PrivatePeakVIError(
+                "PeakVI latent encoder tensors differ from requested device"
+            )
+        observed_batches += 1
+
+    handle = model.module.z_encoder.register_forward_pre_hook(observe)
+    try:
+        latent = np.asarray(model.get_latent_representation(), dtype=float)
+    finally:
+        handle.remove()
+    if not observed_batches:
+        raise PrivatePeakVIError(
+            "PeakVI latent inference had no observed encoder batch"
+        )
+    return latent, {
+        "observed_latent_device": str(expected),
+        "latent_batches_observed": observed_batches,
+        "model_device": str(model.module.device),
+    }
+
+
+def _runtime_evidence(torch, use_gpu: bool):
+    capability = torch.cuda.get_device_capability(0) if use_gpu else None
+    return {
+        "requested_device": "cuda:0" if use_gpu else "cpu",
+        "torch_version": str(torch.__version__),
+        "torch_cuda_version": torch.version.cuda,
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES", ""),
+        "gpu_name": torch.cuda.get_device_name(0) if use_gpu else "",
+        "gpu_compute_capability": f"{capability[0]}.{capability[1]}" if use_gpu else "",
+    }
+
+
 def compute(stage: Path) -> dict[str, Any]:
     if stage.is_symlink():
         raise PrivatePeakVIError("private stage must not be a symlink")
@@ -279,6 +418,9 @@ def compute(stage: Path) -> dict[str, Any]:
     if not stage.is_dir():
         raise PrivatePeakVIError("private stage must be a regular directory")
     request = _request(stage)
+    import torch
+
+    accelerator = _select_device(torch, request["use_gpu"])
     adata, nnz, largest_chunk_cells = _matrix(stage, request)
     import scvi  # Import only after typed file validation and dependency preflight.
 
@@ -298,14 +440,20 @@ def compute(stage: Path) -> dict[str, Any]:
             n_hidden=request["n_hidden"],
             dropout_rate=request["dropout"],
         )
+        observer = _device_observer(torch)
         model.train(
             max_epochs=request["max_epochs"],
             lr=request["lr"],
             early_stopping=request["early_stopping"],
-            accelerator="cpu",
+            accelerator=accelerator,
             devices=1,
+            callbacks=[observer],
         )
-        latent = np.asarray(model.get_latent_representation(), dtype=float)
+        device_result = _training_evidence(
+            model, observer, torch, request["use_gpu"], request["max_epochs"]
+        )
+        latent, inference = _latent_on_device(model, torch, request["use_gpu"])
+        device_result.update(inference)
         model_dir = stage / "model_output"
         if model_dir.exists() or model_dir.is_symlink():
             raise PrivatePeakVIError("model output already exists")
@@ -317,9 +465,11 @@ def compute(stage: Path) -> dict[str, Any]:
         model_dir, _ = _model_tree(stage, request["model_input_dir"])
         # `load` and `load_query_data` both reuse fitted weights. This helper
         # deliberately never calls train() on a projected query.
+        # scvi forwards `device` as Lightning's device COUNT, not a zero-based
+        # index. One selects CPU or the first scheduler-visible CUDA device.
         try:
             model = scvi.model.PEAKVI.load(
-                str(model_dir), adata=adata, accelerator="cpu", device="auto"
+                str(model_dir), adata=adata, accelerator=accelerator, device=1
             )
             load_method = "load"
         except Exception as first_error:
@@ -328,15 +478,17 @@ def compute(stage: Path) -> dict[str, Any]:
                     adata=adata,
                     reference_model=str(model_dir),
                     inplace_subset_query_vars=True,
-                    accelerator="cpu",
-                    device="auto",
+                    accelerator=accelerator,
+                    device=1,
                 )
                 load_method = "load_query_data"
             except Exception as second_error:
                 raise PrivatePeakVIError(
                     f"PeakVI transfer load failed: {first_error}; {second_error}"
                 ) from second_error
-        latent = np.asarray(model.get_latent_representation(), dtype=float)
+        loaded_device = str(model.module.device)
+        latent, device_result = _latent_on_device(model, torch, request["use_gpu"])
+        device_result["model_load_device"] = loaded_device
         model_result = {"model_load_method": load_method}
         trained = False
     if latent.shape != (adata.n_obs, request["n_latent"]):
@@ -366,18 +518,21 @@ def compute(stage: Path) -> dict[str, Any]:
                     "lr",
                     "early_stopping",
                     "seed",
+                    "use_gpu",
                 )
                 if trained
-                else ("n_latent",)
+                else ("n_latent", "use_gpu")
             )
         },
         **model_result,
+        **_runtime_evidence(torch, request["use_gpu"]),
+        **device_result,
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="private CPU PeakVI fit/project computation"
+        description="private one-device PeakVI fit/project computation"
     )
     parser.add_argument("--stage-root", required=True, type=Path)
     args = parser.parse_args()

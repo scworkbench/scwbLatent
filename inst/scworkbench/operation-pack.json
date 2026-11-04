@@ -3,7 +3,7 @@
   "namespace": "scwblatent",
   "package": {
     "name": "scwbLatent",
-    "version": "0.1.2"
+    "version": "0.1.4"
   },
   "backend": "R",
   "entry_point": "scwbLatent::register_operation_pack",
@@ -312,7 +312,7 @@
         "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647, "default": 1},
         "chunk_size": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 256},
         "batch_key": {"type": "null", "default": null},
-        "use_gpu": {"type": "boolean", "enum": [false], "default": false}
+        "use_gpu": {"type": "boolean", "default": false}
       }, "additionalProperties": false},
       "inputs": [
         {
@@ -389,7 +389,7 @@
         "chunk_size": {"type": "integer", "minimum": 1, "maximum": 4096,
           "default": 256},
         "batch_key": {"type": "null", "default": null},
-        "use_gpu": {"type": "boolean", "enum": [false], "default": false},
+        "use_gpu": {"type": "boolean", "default": false},
         "pickle_execution_trust": {"type": "string",
           "enum": ["operator_verified_source_v1"]}
       }, "required": ["space_id_out", "pickle_execution_trust"],
