@@ -3,7 +3,7 @@
   "namespace": "scwblatent",
   "package": {
     "name": "scwbLatent",
-    "version": "0.1.4"
+    "version": "0.1.5"
   },
   "backend": "R",
   "entry_point": "scwbLatent::register_operation_pack",
@@ -673,9 +673,6 @@
           },
           "use_gpu": {
             "type": "boolean",
-            "enum": [
-              false
-            ],
             "default": false
           },
           "pickle_execution_trust": {
@@ -830,9 +827,6 @@
           },
           "use_gpu": {
             "type": "boolean",
-            "enum": [
-              false
-            ],
             "default": false
           },
           "pickle_execution_trust": {

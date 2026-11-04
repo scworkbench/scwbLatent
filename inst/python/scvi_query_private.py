@@ -1,7 +1,8 @@
-"""Frozen CPU scVI query over private authenticated files; no bundle authority."""
+"""Frozen scVI query over private authenticated files; no bundle authority."""
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import importlib.metadata
 import json
@@ -10,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-from peakvi_private import _closed, _int, _latent, _matrix, _model_tree, _stage_path
+from peakvi_private import (_closed, _int, _latent, _matrix, _model_tree,
+                            _stage_path, _select_device, _runtime_evidence)
 
 SCHEMA = 'scwblatent.scvi_query_private.v1'
 
@@ -24,9 +26,12 @@ def _request(stage):
     required = {'schema', 'operation', 'chunks', 'features', 'n_latent',
                 'model_input_dir', 'query_batch_size', 'sampling_seed',
                 'posterior_samples', 'decode'}
-    _closed(value, required, 'scVI query request')
-    if set(value) != required or value['schema'] != SCHEMA or value['operation'] != 'project':
+    _closed(value, required | {'use_gpu'}, 'scVI query request')
+    if set(value) - {'use_gpu'} != required or value['schema'] != SCHEMA or value['operation'] != 'project':
         raise PrivateScVIQueryError('unsupported or incomplete frozen query request')
+    value['use_gpu'] = value.get('use_gpu', False)
+    if type(value['use_gpu']) is not bool:
+        raise PrivateScVIQueryError('use_gpu must be boolean')
     if type(value['decode']) is not bool:
         raise PrivateScVIQueryError('decode must be boolean')
     for name, low, high in [('n_latent', 2, 1024), ('query_batch_size', 1, 512),
@@ -83,11 +88,61 @@ def _infer(model, adata, request):
     return latent, expression
 
 
+@contextmanager
+def _observe_inference(model, request):
+    """Observe actual tensors after scvi's data movement, without changing inference."""
+    import torch
+    expected = torch.device('cuda:0' if request['use_gpu'] else 'cpu')
+    if model.module.device != expected or model.device != expected:
+        raise PrivateScVIQueryError('model differs from requested inference device')
+    evidence = dict(model_device=str(model.module.device),
+                    observed_encoder_device=None, encoder_batches_observed=0,
+                    observed_decoder_device=None, decoder_batches_observed=0)
+
+    def devices(value):
+        if isinstance(value, torch.Tensor):
+            return {value.device}
+        if isinstance(value, dict):
+            return set().union(*(devices(x) for x in value.values()))
+        if isinstance(value, (tuple, list)):
+            return set().union(*(devices(x) for x in value))
+        return set()
+
+    def observe(label):
+        def hook(module, args, kwargs):
+            if devices((args, kwargs)) != {expected}:
+                raise PrivateScVIQueryError(label + ' tensors differ from requested device')
+            evidence['observed_' + label + '_device'] = str(expected)
+            evidence[label + '_batches_observed'] += 1
+        return hook
+
+    handles = []
+    try:
+        handles.append(model.module.z_encoder.register_forward_pre_hook(
+            observe('encoder'), with_kwargs=True))
+        handles.append(model.module.decoder.register_forward_pre_hook(
+            observe('decoder'), with_kwargs=True))
+        yield evidence
+        if evidence['encoder_batches_observed'] < 1:
+            raise PrivateScVIQueryError('no observed encoder batch')
+        if request['decode'] and evidence['decoder_batches_observed'] < 1:
+            raise PrivateScVIQueryError('no observed decoder batch')
+        if not request['decode'] and evidence['decoder_batches_observed'] != 0:
+            raise PrivateScVIQueryError('latent-only query unexpectedly decoded')
+        if model.module.device != expected or model.device != expected:
+            raise PrivateScVIQueryError('model changed inference device')
+    finally:
+        for handle in handles:
+            handle.remove()
+
+
 def compute(stage):
     if stage.is_symlink():
         raise PrivateScVIQueryError('private stage must not be linked')
     stage = stage.resolve(strict=True)
     request = _request(stage)
+    import torch
+    accelerator = _select_device(torch, request['use_gpu'])
     adata, nnz, largest = _matrix(stage, request)
     if adata.X.nnz and not np.equal(adata.X.data, np.rint(adata.X.data)).all():
         raise PrivateScVIQueryError('query requires integer counts')
@@ -99,14 +154,16 @@ def compute(stage):
     # Ordinary load transfers the saved registry without scArches adaptation.
     # No load_query_data fallback: incompatible metadata/categories must fail.
     model = scvi.model.SCVI.load(str(model_dir), adata=adata,
-                                accelerator='cpu', device='auto')
+                                accelerator=accelerator, device=1)
     setup = model.registry_.get('setup_args', {})
     if any(setup.get(key) for key in ['batch_key', 'labels_key',
              'categorical_covariate_keys', 'continuous_covariate_keys']):
         raise PrivateScVIQueryError('frozen query currently supports models without batch, labels or covariates only')
     if list(adata.var_names) != list(model.adata.var_names) or model.module.n_latent != request['n_latent']:
         raise PrivateScVIQueryError('model feature or latent axis differs')
-    latent, expression = _infer(model, adata, request)
+    model_load_device = str(model.module.device)
+    with _observe_inference(model, request) as evidence:
+        latent, expression = _infer(model, adata, request)
     _, files_after = _model_tree(stage, request['model_input_dir'])
     if files_after != files_before:
         raise PrivateScVIQueryError('query changed saved model bytes')
@@ -136,7 +193,10 @@ def compute(stage):
             'largest_input_chunk_cells': largest, 'scvi_version': scvi.__version__,
             'torch_version': torch.__version__,
             'anndata_version': importlib.metadata.version('anndata'),
-            'inference_device': str(model.device)}
+            'inference_device': str(model.device),
+            'use_gpu': request['use_gpu'],
+            'model_load_device': model_load_device,
+            **_runtime_evidence(torch, request['use_gpu']), **evidence}
 
 
 def main():

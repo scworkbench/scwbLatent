@@ -1,3 +1,32 @@
+.latent_scvi_query_validate_device <- function(response, request) {
+  expected <- if (isTRUE(request$use_gpu)) "cuda:0" else "cpu"
+  count <- function(x, zero = FALSE) is.numeric(x) && length(x) == 1L &&
+    !is.na(x) && is.finite(x) && x >= (if (zero) 0 else 1) && x == floor(x)
+  text <- function(x, empty = FALSE) is.character(x) && length(x) == 1L &&
+    !is.na(x) && (empty || nzchar(x))
+  if (!identical(response$status, "ok") ||
+      !identical(response$use_gpu, isTRUE(request$use_gpu)) ||
+      !identical(response$requested_device, expected) ||
+      !identical(response$model_load_device, expected) ||
+      !identical(response$model_device, expected) ||
+      !identical(response$inference_device, expected) ||
+      !identical(response$observed_encoder_device, expected) ||
+      !count(response$encoder_batches_observed) ||
+      !count(response$decoder_batches_observed, TRUE) ||
+      !text(response$torch_version) || !text(response$cuda_visible_devices, TRUE) ||
+      !(is.null(response$torch_cuda_version) || text(response$torch_cuda_version, TRUE)) ||
+      !text(response$gpu_name, TRUE) || !text(response$gpu_compute_capability, TRUE) ||
+      (isTRUE(request$decode) && (!identical(response$observed_decoder_device, expected) ||
+        !count(response$decoder_batches_observed))) ||
+      (!isTRUE(request$decode) && (!is.null(response$observed_decoder_device) ||
+        response$decoder_batches_observed != 0L)) ||
+      (isTRUE(request$use_gpu) && (!text(response$torch_cuda_version) ||
+        !text(response$gpu_name) || !text(response$gpu_compute_capability) ||
+        !grepl("^[0-9]+[.][0-9]+$", response$gpu_compute_capability))))
+    .latent_fail("scVI query response did not prove the requested inference devices")
+  invisible(TRUE)
+}
+
 # Same matrix-trained model authority as PeakVI; no bundle handle enters here.
 .latent_scvi_project <- function(readers, writers, params, context) {
   .latent_scvi_query(readers, writers, params, context, decode = FALSE)
@@ -36,10 +65,11 @@
     query_batch_size = as.integer(params$query_batch_size),
     sampling_seed = as.integer(params$sampling_seed),
     posterior_samples = as.integer(if (decode) params$posterior_samples else 1L),
-    decode = isTRUE(decode))
+    decode = isTRUE(decode), use_gpu = isTRUE(params$use_gpu))
   computed <- .latent_private_compute(request, stage, staged,
     script_name = "scvi_query_private.py")
   response <- computed$response
+  .latent_scvi_query_validate_device(response, request)
   if (!identical(response$schema, request$schema) ||
       !identical(response$operation, "project") ||
       !identical(response$trained, FALSE) ||
@@ -52,7 +82,6 @@
       !identical(as.integer(response$n_features), as.integer(length(features))) ||
       !identical(as.integer(response$posterior_samples),
         if (decode) request$posterior_samples else 0L) ||
-      !identical(response$inference_device, "cpu") ||
       !identical(as.numeric(response$library_size), 1) ||
       !identical(response$feature_denominator, "complete_fitted_feature_axis") ||
       !identical(response$posterior_policy,
@@ -112,6 +141,15 @@
       latent_distribution = response$latent_distribution,
       use_observed_lib_size = response$use_observed_lib_size,
       transform_batch = "none", inference_device = response$inference_device,
+      use_gpu = request$use_gpu, requested_device = response$requested_device,
+      model_load_device = response$model_load_device, model_device = response$model_device,
+      observed_encoder_device = response$observed_encoder_device,
+      encoder_batches_observed = response$encoder_batches_observed,
+      observed_decoder_device = response$observed_decoder_device %||% "",
+      decoder_batches_observed = response$decoder_batches_observed,
+      torch_cuda_version = response$torch_cuda_version %||% "",
+      cuda_visible_devices = response$cuda_visible_devices,
+      gpu_name = response$gpu_name, gpu_compute_capability = response$gpu_compute_capability,
       scvi_version = response$scvi_version, torch_version = response$torch_version,
       anndata_version = response$anndata_version,
       latent_sha256 = computed$latent_sha256,

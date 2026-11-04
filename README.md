@@ -123,9 +123,9 @@ share one runner and private helper. Declared materialization outputs are requir
 so decoding is selected by operation rather than an optional output flag.
 
 Both require a retained `scvi_train` model, `query_matrix`, `space_id_out`, and
-`pickle_execution_trust="operator_verified_source_v1"`. Only CPU inference of
-models trained without batch/label/covariate fields is supported in this first
-interface. Features must match the fitted order exactly, query/fitted cells must
+`pickle_execution_trust="operator_verified_source_v1"`. CPU remains the default; explicit `use_gpu=TRUE` selects one CUDA device
+for frozen loading, encoding and decoding, with no unavailable/unusable-GPU CPU
+fallback. Only models trained without batch/label/covariate fields are supported. Features must match the fitted order exactly, query/fitted cells must
 be disjoint, and query cells must have positive library sums. There is no query
 adaptation or category expansion and no `load_query_data` fallback.
 
@@ -141,8 +141,9 @@ a different query-batch size need not return identical Monte Carlo values.
 
 Input chunks are reassembled as one sparse AnnData. Latent output, complete mean
 expression and one decoded draw are materialized; the method is not out of
-core. It avoids retaining a posterior-samples × cells × genes tensor. The tiny
-CPU checks do not qualify GPU execution or large datasets.
+core. It avoids retaining a posterior-samples × cells × genes tensor. Actual requested/model-load/encoder/decoder device observations are validated
+before publication and retained in the projection summary. Tiny device-matched
+qualification does not establish CPU/GPU bitwise parity or large-dataset behavior.
 
 Decoded expression uses the core logical continuous-matrix writer with explicit
 `relative_expression` layer semantics. Supply `output_matrix_id` to the decode
