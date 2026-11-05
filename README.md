@@ -21,8 +21,8 @@ choice without reverting this six-operation pack to the earlier ABI. Both
 operations default to CPU; explicit `use_gpu = TRUE` selects one visible CUDA
 device and fails if it is unavailable or unusable. Projection never trains.
 Fit/project summaries record the requested and observed model, training/load,
-and latent-encoder devices. This does not add GPU support to the newer query
-or decode operations. See `docs/peakvi_gpu_qualification.md` for the exact small
+and latent-encoder devices. Frozen scVI query/decode GPU support is described
+below. See `docs/peakvi_gpu_qualification.md` for the exact small
 qualification procedure and its limits.
 
 `peakvi_fit` consumes one authenticated matrix through ordered, exactly-once
@@ -78,8 +78,7 @@ selects explicit CPU execution; `true` selects one visible CUDA device and
 rejects if unavailable, unusable or not observed during training. The summary
 records the request, observed training device, completed epochs, training-batch
 evidence, and Torch/CUDA/GPU runtime identity. A GPU request alone is not proof
-of GPU training. PeakVI remains CPU-only. Scientific
-comparison to the old core uses a prospective
+of GPU training. Scientific comparison to the old core uses a prospective
 numerical policy (ordered cells and latent dimensions equal, finite
 coordinates, and pairwise-distance Spearman correlation at least 0.9),
 not byte- or hash-identity claims. Its frozen old-core fixture is in
