@@ -218,3 +218,17 @@ No legacy request/receipt files or input payload copies are retained as output
 witnesses. Historical ABI-specific tests and old-core comparisons remain evidence
 of their original routes; current qualification does not claim that those full
 historical suites passed against this declaration.
+# Completed model-bound union contract (0.1.6)
+
+Requires scworkbench 0.1.6. The existing staged-or-retained union declaration
+accepts actual completed native model/projection occurrences before promotion.
+The model/fitted-space sibling, exact projection model input, query/summary
+producer, source content and complete disjoint cell/axis checks remain strict.
+The union still binds rows without transforming coordinates or fitting a model.
+
+The union_summary output deliberately omits model_artifact_id from its table
+and metadata. Genuine model and projection occurrences remain in core native
+invocation/DAG/provenance records; no fake ids or occurrence annotations are
+written into the scientific result. Logical model/reference/query/output space
+linkage and every scientific field remain. Existing exact replay comparison is
+unchanged. Older mixed-contract payloads/receipts are preserved, not rewritten.

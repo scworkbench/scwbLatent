@@ -3,7 +3,7 @@
   "namespace": "scwblatent",
   "package": {
     "name": "scwbLatent",
-    "version": "0.1.5"
+    "version": "0.1.6"
   },
   "backend": "R",
   "entry_point": "scwbLatent::register_operation_pack",

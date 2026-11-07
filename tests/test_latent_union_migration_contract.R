@@ -35,15 +35,17 @@ test_latent_union_retained_producer_contract <- function() {
   staged_lineage <- tryCatch(scworkbench::wb_session_run_op(
     project$session, b, "scwblatent::model_bound_latent_union",
     inputs = list(reference_space = model$model_space_id,
-      query_space = "union_query",
+      query_space = scworkbench::wb_ref_run(project$run$run_id, "space"),
       model = scworkbench::wb_ref_artifact(model_id, "model"),
       projection_summary = scworkbench::wb_ref_run(
         project$run$run_id, "projection_summary"),
       cell_set = "all", min_cells = 1L,
       space_id_out = "staged_joint", chunk_size = 4L)),
     error = identity)
-  stopifnot(inherits(staged_lineage, "error"),
-    !"staged_joint" %in% scworkbench::wb_spaces(b)$space_id)
+  stopifnot(!inherits(staged_lineage, "error"),
+    !"staged_joint" %in% scworkbench::wb_spaces(b)$space_id,
+    nrow(scworkbench::wb_space(scworkbench::wb_session_view(
+      staged_lineage$session), "staged_joint")) == 32L)
   project_promoted <- scworkbench::wb_session_promote_current(b,
     project$session, outputs = "projection_summary",
     created_by = "union-contract")
@@ -149,7 +151,8 @@ test_latent_union_retained_producer_contract <- function() {
       unname(expected), tolerance = 0)))
   summary <- union$run$outputs$union_summary$table
   stopifnot(identical(summary$engine, "peakvi"),
-    identical(summary$model_artifact_id, model_id),
+    !"model_artifact_id" %in% names(summary),
+    !"model_artifact_id" %in% names(union$run$outputs$union_summary$meta),
     identical(summary$model_space_id, model$model_space_id),
     identical(summary$query_space_id, "union_query"),
     identical(summary$output_space_id, "union_joint"),
