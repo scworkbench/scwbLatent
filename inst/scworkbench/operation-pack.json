@@ -272,8 +272,8 @@
     {
       "name": "peakvi_fit",
       "qualified_name": "scwblatent::peakvi_fit",
-      "title": "PeakVI CPU fit",
-      "description": "Fit a CPU PeakVI model from authenticated matrix chunks and publish a contained model with a fitted latent space.",
+      "title": "PeakVI fit",
+      "description": "Fit a CPU or one-device GPU PeakVI model from authenticated matrix chunks and publish a contained model with a fitted latent space.",
       "runner": ".latent_peakvi_fit",
       "dependencies": [
         {
@@ -361,7 +361,7 @@
     {
       "name": "peakvi_project",
       "qualified_name": "scwblatent::peakvi_project",
-      "title": "PeakVI CPU transfer projection",
+      "title": "PeakVI transfer projection",
       "description": "Project disjoint query cells through an authenticated transferred PeakVI model without joint refitting.",
       "runner": ".latent_peakvi_project",
       "dependencies": [

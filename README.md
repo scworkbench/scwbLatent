@@ -12,9 +12,9 @@ reinterpret historical runs.
 
 Set `SCWB_LATENT_PYTHON` to a Python environment with `scvi-tools`, `anndata`,
 `scipy`, and `torch`, then activate with `wb_operation_pack_load("scwbLatent")`.
-The finite migration qualification uses the existing CPU container runtime.
-The retained GPU interface still requires an allocated, visible CUDA device;
-CPU qualification does not qualify GPU execution.
+CPU and selected CUDA fit/project paths have separate, finite qualification
+evidence. GPU execution requires an allocated, visible, usable device; neither
+CPU success nor a CUDA-capable image establishes actual GPU execution.
 
 The current-contract PeakVI device correction restores the shipped fit/project
 choice without reverting this six-operation pack to the earlier ABI. Both
