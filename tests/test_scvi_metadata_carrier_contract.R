@@ -15,7 +15,7 @@ test_scvi_metadata_atomic_carrier_bytes_contract <- function() {
       list(NULL, NULL, NULL), as.list(c(pi, 1 + .Machine$double.eps,
         .Machine$double.xmax, .Machine$double.xmin, 5e-324)), as.list(1:3))) {
     x <- list(cell_id = as.list(paste0("c", seq_along(values))), fields =
-      list(field(values), field(as.list(rep("a", length(values))), "categorical")))
+      list(field(values), field(as.list(rep(c("NA", "NaN", "Inf", "quote\"", "β", "line\nx"), length.out = length(values))), "categorical")))
     original <- serialize(x, NULL)
     y <- emit(x)
     stopifnot(identical(serialize(x, NULL), original),
@@ -92,13 +92,22 @@ test_scvi_registered_metadata_emission_before_training_contract <- function() {
   snapshot <- .GlobalEnv$.scvi_seen_snapshot
   emitted <- paste(.GlobalEnv$.scvi_seen_emission, collapse = "\n")
   stopifnot(identical(unlist(snapshot$cell_id, use.names = FALSE), selected),
-    identical(emitted, .scvi_carrier_json(snapshot)))
+    identical(emitted, as.character(jsonlite::toJSON(
+      getFromNamespace(".latent_scvi_metadata_emission", "scwbLatent")(snapshot),
+      auto_unbox = TRUE, na = "null", null = "null", digits = 17,
+      always_decimal = TRUE))))
   parsed <- jsonlite::fromJSON(emitted, simplifyVector = FALSE)
-  stopifnot(identical(parsed$cell_order_identity, snapshot$cell_order_identity))
+  identity <- getFromNamespace(".wb_operation_pack_v2_identity_plain", "scworkbench")
+  stopifnot(identical(parsed$cell_order_identity, snapshot$cell_order_identity),
+    identical(identity("snapshot_equivalence", snapshot),
+      identity("snapshot_equivalence", parsed)))
   target <- getOption("scwblatent.metadata.evidence", "")
   if (nzchar(target)) {
     writeLines(emitted, file.path(target, "scvi_registered_metadata.json"))
     saveRDS(snapshot, file.path(target, "scvi_registered_snapshot.rds"))
+    quality <- Filter(function(f) identical(f$name, "quality"), snapshot$fields)[[1L]]
+    writeBin(vapply(quality$values, as.numeric, numeric(1)),
+      file.path(target, "scvi_registered_quality.f64"), size = 8L, endian = "little")
   }
   TRUE
 }

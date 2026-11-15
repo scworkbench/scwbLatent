@@ -60,7 +60,7 @@ def _fixture(tmp_path):
         ],
     }
     request = {
-        "schema": "scwblatent.scvi_private.v1",
+        "schema": "scwblatent.scvi_private.v2",
         "operation": "fit",
         "features": "features.txt",
         "chunks": [],
@@ -220,3 +220,11 @@ def test_gpu_unavailable_rejects_before_matrix_loading(tmp_path, monkeypatch):
         compute(tmp_path)
     assert not (tmp_path / "model_output").exists()
     assert not (tmp_path / "latent.tsv").exists()
+
+
+def test_v2_request_refuses_old_metadata_transport(tmp_path):
+    _, request, _ = _fixture(tmp_path)
+    request["schema"] = "scwblatent.scvi_private.v1"
+    (tmp_path / "request.json").write_text(json.dumps(request), encoding="utf-8")
+    with pytest.raises(PrivateScVIError):
+        _request(tmp_path)

@@ -20,6 +20,12 @@
   view
 }
 
+.latent_scvi_write_metadata <- function(metadata, path) {
+  jsonlite::write_json(.latent_scvi_metadata_emission(metadata), path,
+    auto_unbox = TRUE, na = "null", null = "null", digits = 17,
+    always_decimal = TRUE)
+}
+
 .latent_scvi_train <- function(readers, writers, params, context) {
   if (isTRUE(params$early_stopping) &&
       (identical(params$training_partition, "all") ||
@@ -50,11 +56,10 @@
       .latent_fail("ordered cell metadata type or cardinality changed")
   }
   metadata_path <- file.path(stage, "cell_metadata.json")
-  jsonlite::write_json(.latent_scvi_metadata_emission(metadata),
-    metadata_path, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
+  .latent_scvi_write_metadata(metadata, metadata_path)
   staged$digests[["cell_metadata.json"]] <- digest::digest(
     file = metadata_path, algo = "sha256")
-  request <- list(schema = "scwblatent.scvi_private.v1",
+  request <- list(schema = "scwblatent.scvi_private.v2",
     operation = "fit", chunks = staged$chunks,
     features = "features.txt", metadata = "cell_metadata.json",
     n_latent = as.integer(params$n_latent),

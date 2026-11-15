@@ -28,7 +28,7 @@ from peakvi_private import (
     _stage_path,
 )
 
-SCHEMA = "scwblatent.scvi_private.v1"
+SCHEMA = "scwblatent.scvi_private.v2"
 
 
 class PrivateScVIError(ValueError):
