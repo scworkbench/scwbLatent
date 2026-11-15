@@ -1,6 +1,25 @@
 # scVI's method code lives in this pack. Core provides only authenticated
 # matrix chunks, ordered cell metadata, and atomic output writers.
 
+# A private JSON emission view only: keep the authenticated reader snapshot
+# intact, including its ordered nullable values and identity observations.
+.latent_scvi_metadata_emission <- function(metadata) {
+  view <- metadata
+  for (i in seq_along(metadata$fields)) {
+    field <- metadata$fields[[i]]
+    if (!identical(field$value_type, "continuous")) next
+    values <- vapply(field$values, function(value) {
+      if (is.null(value)) return(NA_real_)
+      if (!typeof(value) %in% c("integer", "double") ||
+          is.object(value) || length(value) != 1L || !is.finite(value))
+        .latent_fail("continuous metadata snapshot is not nullable finite numeric")
+      as.numeric(value)
+    }, numeric(1), USE.NAMES = FALSE)
+    view$fields[[i]]$values <- I(values)
+  }
+  view
+}
+
 .latent_scvi_train <- function(readers, writers, params, context) {
   if (isTRUE(params$early_stopping) &&
       (identical(params$training_partition, "all") ||
@@ -31,8 +50,8 @@
       .latent_fail("ordered cell metadata type or cardinality changed")
   }
   metadata_path <- file.path(stage, "cell_metadata.json")
-  jsonlite::write_json(metadata, metadata_path, auto_unbox = TRUE,
-    null = "null", digits = NA)
+  jsonlite::write_json(.latent_scvi_metadata_emission(metadata),
+    metadata_path, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
   staged$digests[["cell_metadata.json"]] <- digest::digest(
     file = metadata_path, algo = "sha256")
   request <- list(schema = "scwblatent.scvi_private.v1",
