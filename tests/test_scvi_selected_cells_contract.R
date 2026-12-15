@@ -29,7 +29,8 @@ test_scvi_selected_cells_contract <- function() {
     choice <- if(route=="named_set") list(cell_set="set:selected") else if(route=="metadata_selector")
       list(cell_ids=as.character(scworkbench::wb_sel_meta(scworkbench::wb_sel_all(b),"include",values="yes"))) else list(cell_set="all")
     start <- proc.time()[["elapsed"]]
-    fit <- scworkbench::wb_session_run_op(scworkbench::wb_session_new(),b,"scwblatent::scvi_train",inputs=c(settings,choice))
+    observed <- .scvi_observe_fit(scworkbench::wb_session_run_op(scworkbench::wb_session_new(),b,"scwblatent::scvi_train",inputs=c(settings,choice)))
+    fit <- observed$fit
     space_id <- fit$run$outputs$space$space_id
     latent <- scworkbench::wb_space(fit$session$staging_bundle,space_id)
     if(is.data.frame(latent)) {
@@ -39,35 +40,28 @@ test_scvi_selected_cells_contract <- function() {
     stopifnot(identical(as.integer(dim(latent)),c(length(ids),2L)),all(is.finite(latent)))
     promoted <- scworkbench::wb_session_promote_current(b,fit$session,outputs=c("model","fit_summary"))
     stopifnot(all(promoted$promoted$status=="ok"))
-    transition <- as.character(fit$run$operation_pack_transition$transition_id)
-    reads <- scworkbench::wb_operation_pack_transition_registry_reads(b,transition)
-    snapshot <- reads$cell_metadata$snapshot
+    snapshot <- observed$evidence$snapshot
     stopifnot(identical(as.character(unlist(snapshot$cell_id,use.names=FALSE)),ids),
       snapshot$cell_count==length(ids),
       identical(vapply(snapshot$fields,`[[`,"","name"),c("batch","condition","quality")))
     index <- match(ids,cells)
     for(j in seq_along(snapshot$fields)) stopifnot(isTRUE(all.equal(
       unlist(snapshot$fields[[j]]$values,use.names=FALSE),md[[c("batch","condition","quality")[[j]]]][index])))
-    # Inspect the authenticated retained request/receipt; no training is mocked.
-    record <- scworkbench:::.wb_operation_pack_v2_record_validate(file.path(root,"operation_pack_v2",transition),load_payloads=TRUE)
-    stopifnot(record$ok)
-    descriptor <- record$request$inputs[[1]]$descriptor
-    grant <- record$request$typed_slice_grants[[1]]
-    axis <- jsonlite::read_json(file.path(root,"operation_pack_v2",transition,grant$cells_axis$relative_path),simplifyVector=TRUE)
-    stopifnot(identical(as.character(axis$ids),ids), identical(as.integer(descriptor$dimensions),c(32L,length(ids))))
-    stopifnot(length(record$receipt$typed_slice_usage)==1L,
-      record$receipt$typed_slice_usage[[1]]$coverage_status=="exact",
-      sum(vapply(record$receipt$typed_slice_usage[[1]]$calls,function(call)as.integer(call$cell_count),integer(1)))==length(ids),
-      record$receipt$typed_slice_usage[[1]]$call_count==ceiling(length(ids)/4))
+    chunks <- observed$evidence$chunks
+    stopifnot(identical(observed$evidence$features, features),
+      identical(unlist(chunks, use.names = FALSE), ids),
+      length(chunks) == ceiling(length(ids)/4), all(lengths(chunks) <= 4L),
+      identical(fit$run$outputs$training_membership$table$cell_id, ids))
     model_id <- promoted$promoted$artifact_id[promoted$promoted$output=="model"][[1]]
     summary_id <- promoted$promoted$artifact_id[promoted$promoted$output=="fit_summary"][[1]]
     summary <- scworkbench::wb_art_load(b,summary_id,expected_kind="obs_table")$table
-    stopifnot(summary$n_cells[[1]]==length(ids),summary$observed_training_device[[1]]=="cpu",
+    stopifnot(identical(summary$metadata_sha256[[1]], observed$evidence$sha),
+      summary$n_cells[[1]]==length(ids),summary$observed_training_device[[1]]=="cpu",
       summary$completed_epochs[[1]]==1L,summary$training_batches_observed[[1]]>=1L,
       summary$max_chunk_elements[[1]]<=32L*4L)
     records[[route]] <- list(space_id=space_id,model_id=model_id,summary_id=summary_id,cells=ids)
     cat("REAL_CPU_FIT",route,"cells",length(ids),"batches",length(unique(md$batch[index])),
-      "chunk_calls",record$receipt$typed_slice_usage[[1]]$call_count,"seconds",proc.time()[["elapsed"]]-start,"\n")
+      "chunk_calls",length(chunks),"seconds",proc.time()[["elapsed"]]-start,"\n")
   }
   scworkbench::wb_finalize_recipient_bundle(b);scworkbench::wb_close_bundle(b)
   expected <- file.path(dirname(root),paste0(basename(root),"-expected.rds"));saveRDS(records,expected)

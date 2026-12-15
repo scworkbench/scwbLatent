@@ -96,6 +96,16 @@ test_b_scvi_historical_pack_free_read_only_inspection_contract <- function() {
       substring(files, nchar(path) + 2L))
   }
   before <- fingerprint()
+  refused <- tryCatch(scworkbench::wb_open_bundle(path, read_only = TRUE),
+    error = identity)
+  stopifnot(inherits(refused, "error"),
+    grepl("BUNDLE_SCHEMA_UPGRADE_REQUIRED", conditionMessage(refused)),
+    identical(before, fingerprint()))
+  writable <- scworkbench::wb_open_bundle(path)
+  scworkbench::wb_migrate_bundle(writable)
+  scworkbench::wb_finalize_recipient_bundle(writable)
+  scworkbench::wb_close_bundle(writable)
+  before <- fingerprint()
   b <- scworkbench::wb_open_bundle(path, read_only = TRUE)
   on.exit(try(scworkbench::wb_close_bundle(b), silent = TRUE), add = TRUE)
   artifacts <- scworkbench::wb_art_list(b)
@@ -118,7 +128,47 @@ test_b_scvi_historical_pack_free_read_only_inspection_contract <- function() {
       report$post_validation_fingerprint),
     identical(before, fingerprint()),
     !"scwblatent::scvi_train" %in% scworkbench::wb_list_ops())
+  # Keep the original writer header. Alter one model byte in the disposable
+  # copy so the cross-version path must still reject a changed payload.
+  files <- list.files(file.path(path, "provenance", "materializations"),
+    pattern = "^model[.]rds$", recursive = TRUE, full.names = TRUE)
+  stopifnot(length(files) == 1L)
+  con <- gzfile(files, "rb")
+  bytes <- tryCatch(readBin(con, "raw", 65536L), finally = close(con))
+  pos <- grepRaw("scvi_train", bytes)
+  stopifnot(length(pos) == 1L, length(bytes) < 65536L)
+  bytes[pos] <- charToRaw("X")
+  con <- gzfile(files, "wb")
+  tryCatch(writeBin(bytes, con), finally = close(con))
+  altered <- scworkbench::wb_bundle_validation_report(path, "recipient")
+  stopifnot(!altered$ok,
+    "MATERIALIZATION_OUTPUT_HASH_MISMATCH" %in% altered$diagnostics$code)
   TRUE
+}
+
+# Observe the real reader output before the private stage is removed. The
+# durable public evidence is the promoted membership and fit summary.
+.scvi_observe_fit <- function(expr) {
+  ns <- asNamespace("scwbLatent")
+  seen <- new.env(parent = emptyenv())
+  seen$count <- 0L
+  capture <- function(request, stage) {
+    seen$count <- seen$count + 1L
+    path <- file.path(stage, request$metadata)
+    seen$snapshot <- jsonlite::read_json(path)
+    seen$sha <- digest::digest(file = path, algo = "sha256")
+    seen$features <- readLines(file.path(stage, request$features))
+    seen$chunks <- lapply(request$chunks, function(chunk)
+      readLines(file.path(stage, chunk$cells)))
+  }
+  old <- options(scwblatent.test.capture = capture)
+  on.exit(options(old), add = TRUE)
+  trace(".latent_private_compute", where = ns, print = FALSE,
+    tracer = quote(getOption("scwblatent.test.capture")(request, stage)))
+  on.exit(untrace(".latent_private_compute", where = ns), add = TRUE)
+  fit <- force(expr)
+  stopifnot(seen$count == 1L)
+  list(fit = fit, evidence = seen)
 }
 
 test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
@@ -134,13 +184,14 @@ test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
   on.exit(.latent_scvi_fixture_close(fixture), add = TRUE)
   stopifnot(sum(scworkbench::wb_list_ops() ==
     "scwblatent::scvi_train") == 1L)
-  fit <- scworkbench::wb_session_run_op(scworkbench::wb_session_new(),
+  captured <- .scvi_observe_fit(scworkbench::wb_session_run_op(scworkbench::wb_session_new(),
     fixture$bundle, "scwblatent::scvi_train", inputs = list(
       matrix = "RNA_counts", n_latent = 2L, n_layers = 1L,
       n_hidden = 16L, max_epochs = 1L, chunk_size = 6L,
       batch_key = "batch", categorical_covariates = "condition",
       continuous_covariates = "quality",
-      cell_set = "all", min_cells = 1L))
+      cell_set = "all", min_cells = 1L)))
+  fit <- captured$fit
   stopifnot(identical(sort(names(fit$run$outputs)),
     c("fit_summary", "model", "optimization_trace", "space", "training_membership")))
   reference <- jsonlite::read_json(file.path("tests", "fixtures",
@@ -164,8 +215,6 @@ test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
     as.numeric(reference$policy$distance_rank_spearman_minimum))
   cat("SCVI OLD-CORE DISTANCE-RANK SPEARMAN ",
     format(distance_rank, digits = 6), "\n", sep = "")
-  transition_id <- as.character(fit$run$operation_pack_transition$
-    transition_id)[1]
   promoted <- scworkbench::wb_session_promote_current(fixture$bundle,
     fit$session, outputs = c("model", "fit_summary"),
     created_by = "phase6-scvi-pack")
@@ -207,7 +256,7 @@ test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
     expected_kind = "model_ref")
   stopifnot(identical(model$engine, "scvi"),
     identical(model$model_type, "scvi_train"),
-    identical(as.character(model$model_linkage$source_matrix_id),
+    identical(as.character(model$model_source_linkage$source_matrix_id),
       "RNA_counts"))
   stopifnot(isTRUE(scworkbench::wb_finalize_recipient_bundle(
     fixture$bundle)$ready))
@@ -223,12 +272,13 @@ test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
     collapse = ", "))
   stopifnot(isTRUE(recipient$ok),
     identical(scworkbench::wb_art_load(fixture$bundle, model_id,
-      expected_kind = "model_ref")$model_linkage,
-      model$model_linkage))
-  retained <- scworkbench::wb_operation_pack_transition_registry_reads(
-    fixture$bundle, transition_id)
-  snapshot <- retained$cell_metadata$snapshot
-  stopifnot(inherits(snapshot, "wb_operation_pack_ordered_cell_metadata"),
+      expected_kind = "model_ref")$model_source_linkage,
+      model$model_source_linkage))
+  snapshot <- captured$evidence$snapshot
+  retained <- scworkbench::wb_art_load(fixture$bundle, summary_id,
+    expected_kind = "obs_table")$table
+  stopifnot(identical(retained$metadata_sha256[[1]], captured$evidence$sha),
+    identical(snapshot$schema, "scworkbench.ordered_cell_metadata.snapshot.v1"),
     identical(as.character(unlist(snapshot$cell_id, use.names = FALSE)),
       fixture$cells),
     identical(vapply(snapshot$fields, `[[`, character(1), "name"),
@@ -239,7 +289,6 @@ test_scvi_cpu_fit_metadata_and_promotion_contract <- function() {
       fixture$metadata$condition),
     isTRUE(all.equal(as.numeric(unlist(snapshot$fields[[3]]$values)),
       fixture$metadata$quality)),
-    identical(as.integer(retained$cell_metadata$observation$use_count), 1L),
     identical(pack_files(), installed_before))
   TRUE
 }
@@ -395,8 +444,8 @@ test_scvi_authenticated_matrix_change_rejects_before_dispatch_contract <- functi
         "authentication but scVI reached dispatch and returned outputs.",
         call. = FALSE)
     stopifnot(inherits(failure, "error"), !dispatched,
-      identical(as.character(failure$code),
-        "PYBENCH_INPUT_IDENTITY_MISMATCH"))
+      identical(as.character(failure$code), if (mode == "registry")
+        "PRIMITIVE_SOURCE_STALE" else "PYBENCH_INPUT_IDENTITY_MISMATCH"))
     session <- scworkbench::wb_session_discard(session)
   }
   retry <- run(scworkbench::wb_session_new())

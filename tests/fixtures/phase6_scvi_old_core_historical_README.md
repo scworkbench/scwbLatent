@@ -8,7 +8,7 @@ space. The model is a deliberately small contained test tree, not a trained
 scientific model. The archive SHA-256 is
 `be1114ecf1be9415f2744c963a9fcd1582f967c1f3c2bf8789ccffc278920a28`.
 
-The ownership regression extracts a disposable copy and uses only read-only
-recipient validation and public inspection without activating scwbLatent.
-It fingerprints all copied files before and after. The frozen archive is not
-rewritten by tests.
+The ownership regression first verifies that read-only access requests a schema
+upgrade without changing any files. It migrates and finalizes a disposable
+copy, checks read-only inspection without activating scwbLatent, then alters a
+model byte on that copy to verify rejection. The archive stays unchanged.
