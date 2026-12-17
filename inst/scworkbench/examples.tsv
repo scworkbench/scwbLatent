@@ -1,0 +1,7 @@
+operation	file	arguments
+scwblatent::scvi_train	latent.R	-
+scwblatent::peakvi_fit	latent.R	-
+scwblatent::peakvi_project	latent.R	-
+scwblatent::model_bound_latent_union	latent.R	-
+scwblatent::scvi_project	latent.R	-
+scwblatent::scvi_project_decode	latent.R	-

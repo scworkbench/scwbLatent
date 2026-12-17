@@ -68,7 +68,29 @@ models retain their declared 32-file/1-GiB publication limits.
 Private Python execution disables bytecode-cache writes, so fitting does not
 modify the installed pack or invalidate its installation identity.
 
-PeakVI `batch_key` remains deliberately restricted to null. By contrast,
+### PeakVI batch conditioning
+
+For `peakvi_fit`, pass `batch_key = "sample"` if the bundle contains a categorical
+metadata column named sample. Identify the technical batch from the experimental
+design. Conditioning on a field confounded with biological state can remove
+signal of interest. Omitting the field preserves the unbatched workflow.
+
+The pack aligns labels to the selected matrix cells, rejects blank or missing
+labels and registers the factor with PeakVI. The worker checks that the fitted
+category mapping reconstructs each original label in cell order. The model
+retains the field name and fitted levels. Both summary tables report batch_key
+and batch_count, which counts fitted categories even for a query subset.
+
+For `peakvi_project`, supply the original field name and use only levels seen
+during fitting. A subset of fitted batches is valid. New categories require
+a separate modeling decision and the frozen projection rejects them. Models
+trained without batches, including older models, require an omitted or NULL
+field. Load only trusted model artifacts. The [example](inst/examples/latent.R)
+trains with two categories and projects cells from one.
+
+### scVI training
+
+
 `scvi_train` receives core-resolved, typed, exactly ordered batch,
 categorical and continuous metadata in an authenticated snapshot. Its matrix
 grant declares the nonnegative-integer policy and the private scVI helper
@@ -231,3 +253,23 @@ invocation/DAG/provenance records; no fake ids or occurrence annotations are
 written into the scientific result. Logical model/reference/query/output space
 linkage and every scientific field remain. Existing exact replay comparison is
 unchanged. Older mixed-contract payloads/receipts are preserved, not rewritten.
+
+## Executable operation examples
+
+* [latent.R](inst/examples/latent.R) — Train and project PeakVI and scVI on CPU, combine latent coordinates and decode gene expression. Requires the pack Python environment with scvi-tools. The PeakVI example uses an explicit batch field.
+
+Each script creates a temporary bundle. The small datasets and computation
+budgets demonstrate the interfaces. Choose settings appropriate to the
+scientific question before analyzing real data.
+
+After installing the pack and its dependencies, run an example from the
+repository root in a fresh process.
+
+```sh
+Rscript --vanilla inst/examples/latent.R
+```
+
+The [operation index](inst/scworkbench/examples.tsv) links every operation
+to its installed example. With this pack active, use
+`wb$guide("scwblatent::scvi_train")` in scwbClient to see the call template,
+argument guidance and installed script path.

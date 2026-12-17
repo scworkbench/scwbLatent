@@ -1,3 +1,26 @@
+.latent_peakvi_batch <- function(readers, context, staged, stage, key, input) {
+  snapshot <- readers$cell_metadata()
+  fields <- snapshot$fields
+  if (!identical(snapshot$schema, "scworkbench.ordered_cell_metadata.snapshot.v1") ||
+      !identical(snapshot$matrix_input, input) ||
+      !identical(snapshot$matrix_id, context$input_ids[[input]]) ||
+      !identical(as.character(unlist(snapshot$cell_id, use.names = FALSE)), staged$cells) ||
+      length(fields) != as.integer(!is.null(key)))
+    .latent_fail("PeakVI batch snapshot differs from the effective matrix axis")
+  if (is.null(key)) return(staged)
+  field <- fields[[1L]]
+  if (!identical(field$parameter, "batch_key") || !identical(field$name, key) ||
+      !identical(field$value_type, "categorical") ||
+      length(field$values) != length(staged$cells) ||
+      !all(vapply(field$values, function(x) is.character(x) && length(x) == 1L &&
+        !is.na(x) && nzchar(trimws(x)), logical(1))))
+    .latent_fail("PeakVI requires one nonempty categorical batch label per cell")
+  path <- file.path(stage, "cell_metadata.json")
+  .latent_scvi_write_metadata(snapshot, path)
+  staged$digests[["cell_metadata.json"]] <- digest::digest(file = path, algo = "sha256")
+  staged
+}
+
 .latent_peakvi_validate_device <- function(response, request) {
   expected <- if (isTRUE(request$use_gpu)) "cuda:0" else "cpu"
   text <- function(x, empty = FALSE) is.character(x) && length(x) == 1L &&
@@ -22,6 +45,9 @@
          !text(response$gpu_compute_capability) ||
          !grepl("^[0-9]+[.][0-9]+$", response$gpu_compute_capability))))
     .latent_fail("PeakVI response did not prove the requested latent device")
+  if (!identical(response$effective_params$batch_key, request$batch_key) ||
+      (!is.null(request$batch_key) && !count(response$batch_count)))
+    .latent_fail("PeakVI batch conditioning was not confirmed")
   keys <- if (identical(request$operation, "fit")) c("n_latent", "n_layers",
     "n_hidden", "dropout", "max_epochs", "lr", "early_stopping", "seed") else "n_latent"
   for (key in keys) if (!isTRUE(all.equal(response$effective_params[[key]],
@@ -70,7 +96,9 @@
   on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
   staged <- .latent_stage_matrix(readers$chunks,
     context$inputs$matrix, params$chunk_size, stage)
+  staged <- .latent_peakvi_batch(readers, context, staged, stage, params$batch_key, "matrix")
   request <- .latent_fit_request(params, staged)
+  request$batch_key <- params$batch_key
   computed <- .latent_private_compute(request, stage, staged)
   .latent_peakvi_validate_device(computed$response, request)
   if (!isTRUE(computed$response$trained) ||
@@ -90,6 +118,8 @@
       max_chunk_elements = as.numeric(staged$max_chunk_elements),
       max_chunk_bytes = as.numeric(staged$max_chunk_bytes),
       total_matrix_elements = as.numeric(staged$total_elements),
+      batch_key = params$batch_key %||% NA_character_,
+      batch_count = as.integer(computed$response$batch_count),
       latent_sha256 = computed$latent_sha256,
       use_gpu = isTRUE(params$use_gpu),
       requested_device = computed$response$requested_device,
@@ -159,11 +189,12 @@
   on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
   staged <- .latent_stage_matrix(readers$query_chunks, capability,
     params$chunk_size, stage)
+  staged <- .latent_peakvi_batch(readers, context, staged, stage, params$batch_key, "query_matrix")
   .latent_stage_model_read(model, stage)
   request <- list(schema = "scwblatent.peakvi_private.v1",
     operation = "project", chunks = staged$chunks, features = "features.txt",
     n_latent = as.integer(model$latent_dimension_count),
-    model_input_dir = "model_input", use_gpu = isTRUE(params$use_gpu))
+    batch_key = params$batch_key, model_input_dir = "model_input", use_gpu = isTRUE(params$use_gpu))
   computed <- .latent_private_compute(request, stage, staged)
   .latent_peakvi_validate_device(computed$response, request)
   if (isTRUE(computed$response$trained) ||
@@ -195,6 +226,8 @@
       scvi_version = as.character(computed$response$scvi_version),
       model_load_method = as.character(
         computed$response$model_load_method)[1],
+      batch_key = params$batch_key %||% NA_character_,
+      batch_count = as.integer(computed$response$batch_count),
       latent_sha256 = computed$latent_sha256,
       stringsAsFactors = FALSE), table_type = "peakvi_project_summary"))
   invisible(list(status = "ok"))

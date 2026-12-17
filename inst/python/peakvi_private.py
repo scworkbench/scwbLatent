@@ -123,6 +123,7 @@ def _request(stage: Path) -> dict[str, Any]:
             "early_stopping",
             "seed",
             "model_input_dir",
+            "batch_key",
             "use_gpu",
         },
         "PeakVI request",
@@ -411,6 +412,51 @@ def _runtime_evidence(torch, use_gpu: bool):
     }
 
 
+def _batch_labels(stage, request, adata):
+    key = request.get("batch_key")
+    if key is None:
+        return None
+    if not isinstance(key, str) or not key.strip():
+        raise PrivatePeakVIError("batch_key must be a nonempty field name")
+    path = _stage_path(stage, "cell_metadata.json", kind="file")
+    snapshot = json.loads(path.read_text(encoding="utf-8"))
+    axis = "matrix" if request["operation"] == "fit" else "query_matrix"
+    fields = snapshot.get("fields")
+    if (
+        snapshot.get("schema") != "scworkbench.ordered_cell_metadata.snapshot.v1"
+        or snapshot.get("matrix_input") != axis
+        or snapshot.get("cell_id") != adata.obs_names.tolist()
+        or snapshot.get("cell_count") != adata.n_obs
+        or not isinstance(fields, list)
+        or len(fields) != 1
+    ):
+        raise PrivatePeakVIError("batch snapshot is not aligned with the matrix")
+    field = fields[0]
+    values = field.get("values")
+    if (
+        field.get("parameter") != "batch_key"
+        or field.get("name") != key
+        or field.get("value_type") != "categorical"
+        or not isinstance(values, list)
+        or len(values) != adata.n_obs
+        or any(not isinstance(v, str) or not v.strip() for v in values)
+    ):
+        raise PrivatePeakVIError("expected one nonempty batch label per cell")
+    return values
+
+
+def _check_batch_registry(model, labels, levels):
+    # Check scvi's encoded model inputs against the original ordered labels.
+    from scvi import REGISTRY_KEYS
+    manager = model.adata_manager
+    state = manager.get_state_registry(REGISTRY_KEYS.BATCH_KEY)
+    codes = np.asarray(manager.get_from_registry(REGISTRY_KEYS.BATCH_KEY)).reshape(-1)
+    mapping = state["categorical_mapping"].tolist()
+    if (mapping != levels or len(codes) != len(labels)
+            or [mapping[int(i)] for i in codes] != labels):
+        raise PrivatePeakVIError("PeakVI batch encoding changed cell assignments")
+
+
 def compute(stage: Path) -> dict[str, Any]:
     if stage.is_symlink():
         raise PrivatePeakVIError("private stage must not be a symlink")
@@ -422,6 +468,24 @@ def compute(stage: Path) -> dict[str, Any]:
 
     accelerator = _select_device(torch, request["use_gpu"])
     adata, nnz, largest_chunk_cells = _matrix(stage, request)
+    labels = _batch_labels(stage, request, adata)
+    key = request.get("batch_key")
+    levels = sorted(set(labels)) if labels is not None else []
+    if request["operation"] == "project":
+        model_dir, _ = _model_tree(stage, request["model_input_dir"])
+        metadata = model_dir / "peakvi_batches.json"
+        if metadata.exists():
+            fitted = json.loads(metadata.read_text(encoding="utf-8"))
+            if key is None or key != fitted["batch_key"]:
+                raise PrivatePeakVIError("batch_key must match the fitted PeakVI field")
+            levels = fitted["levels"]
+            if not set(labels).issubset(levels):
+                raise PrivatePeakVIError("unseen PeakVI query batch, projection cannot fit new batches")
+        elif key is not None:
+            raise PrivatePeakVIError("batch_key supplied for an unbatched PeakVI model")
+    if labels is not None:
+        import pandas as pd
+        adata.obs["scwb_batch"] = pd.Categorical(labels, categories=levels)
     import scvi  # Import only after typed file validation and dependency preflight.
 
     if request["operation"] == "fit":
@@ -431,7 +495,10 @@ def compute(stage: Path) -> dict[str, Any]:
         scvi.settings.seed = seed
         torch.manual_seed(seed)
         np.random.seed(seed)
-        scvi.model.PEAKVI.setup_anndata(adata)
+        if labels is None:
+            scvi.model.PEAKVI.setup_anndata(adata)
+        else:
+            scvi.model.PEAKVI.setup_anndata(adata, batch_key="scwb_batch")
         model = scvi.model.PEAKVI(
             adata,
             n_latent=request["n_latent"],
@@ -458,11 +525,14 @@ def compute(stage: Path) -> dict[str, Any]:
         if model_dir.exists() or model_dir.is_symlink():
             raise PrivatePeakVIError("model output already exists")
         model.save(str(model_dir), overwrite=False, save_anndata=False)
+        if labels is not None:
+            (model_dir / "peakvi_batches.json").write_text(
+                json.dumps({"batch_key": key, "levels": levels}), encoding="utf-8"
+            )
         _, files = _model_tree(stage, "model_output")
         model_result = {"model_output_dir": "model_output", "model_files": files}
         trained = True
     else:
-        model_dir, _ = _model_tree(stage, request["model_input_dir"])
         # `load` and `load_query_data` both reuse fitted weights. This helper
         # deliberately never calls train() on a projected query.
         # scvi forwards `device` as Lightning's device COUNT, not a zero-based
@@ -473,6 +543,8 @@ def compute(stage: Path) -> dict[str, Any]:
             )
             load_method = "load"
         except Exception as first_error:
+            if labels is not None:
+                raise PrivatePeakVIError(f"PeakVI frozen batch load failed: {first_error}") from first_error
             try:
                 model = scvi.model.PEAKVI.load_query_data(
                     adata=adata,
@@ -493,6 +565,8 @@ def compute(stage: Path) -> dict[str, Any]:
         trained = False
     if latent.shape != (adata.n_obs, request["n_latent"]):
         raise PrivatePeakVIError("latent shape differs from declared fitted dimension")
+    if labels is not None:
+        _check_batch_registry(model, labels, levels)
     latent_path, latent_sha256 = _latent(stage, adata.obs_names.tolist(), latent)
     return {
         "schema": SCHEMA,
@@ -506,7 +580,8 @@ def compute(stage: Path) -> dict[str, Any]:
         "trained": trained,
         "matrix_nnz": int(nnz),
         "largest_input_chunk_cells": int(largest_chunk_cells),
-        "effective_params": {
+        "batch_count": len(levels),
+        "effective_params": {"batch_key": key} | {
             key: request[key]
             for key in (
                 (

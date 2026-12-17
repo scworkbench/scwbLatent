@@ -3,7 +3,7 @@
   "namespace": "scwblatent",
   "package": {
     "name": "scwbLatent",
-    "version": "0.1.6"
+    "version": "0.1.7"
   },
   "backend": "R",
   "entry_point": "scwbLatent::register_operation_pack",
@@ -24,42 +24,42 @@
         }
       ],
       "promotion_closure": {
-  "model": [
-    "fit_summary",
-    "model",
-    "optimization_trace",
-    "space",
-    "training_membership"
-  ],
-  "fit_summary": [
-    "fit_summary",
-    "model",
-    "optimization_trace",
-    "space",
-    "training_membership"
-  ],
-  "training_membership": [
-    "fit_summary",
-    "model",
-    "optimization_trace",
-    "space",
-    "training_membership"
-  ],
-  "optimization_trace": [
-    "fit_summary",
-    "model",
-    "optimization_trace",
-    "space",
-    "training_membership"
-  ],
-  "space": [
-    "fit_summary",
-    "model",
-    "optimization_trace",
-    "space",
-    "training_membership"
-  ]
-},
+        "model": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "fit_summary": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "training_membership": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "optimization_trace": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ],
+        "space": [
+          "fit_summary",
+          "model",
+          "optimization_trace",
+          "space",
+          "training_membership"
+        ]
+      },
       "params_schema": {
         "type": "object",
         "properties": {
@@ -267,13 +267,135 @@
           "row_order": "matrix_effective_cell_order_v1",
           "missing_value_policy": "preserve_null_v1"
         }
-      ]
+      ],
+      "public_interface": {
+        "intent": [
+          "scvi",
+          "train"
+        ],
+        "inputs": [
+          {
+            "name": "matrix",
+            "label": "Matrix",
+            "help": "Gene-by-cell RNA counts for training. Supply counts before library normalization or log transformation."
+          }
+        ],
+        "parameters": [
+          {
+            "name": "n_latent",
+            "type": "int",
+            "help": "Number of latent coordinates learned for each cell. Sets the dimension of the output space."
+          },
+          {
+            "name": "n_layers",
+            "type": "int",
+            "help": "Number of hidden layers in the neural network."
+          },
+          {
+            "name": "n_hidden",
+            "type": "int",
+            "help": "Number of hidden units per layer. Larger networks need more memory and training data."
+          },
+          {
+            "name": "dropout",
+            "type": "dbl",
+            "help": "Fraction of hidden activations dropped during training for regularization."
+          },
+          {
+            "name": "max_epochs",
+            "type": "int",
+            "help": "Upper limit on passes over the training data. Early stopping can end training sooner."
+          },
+          {
+            "name": "lr",
+            "type": "dbl",
+            "help": "Optimizer learning rate. Smaller steps can stabilize training but slow convergence."
+          },
+          {
+            "name": "early_stopping",
+            "type": "bool",
+            "help": "Allow the trainer to end optimization when validation performance stops improving."
+          },
+          {
+            "name": "seed",
+            "type": "int",
+            "help": "Random seed for reproducible sampling or initialization under the same runtime."
+          },
+          {
+            "name": "chunk_size",
+            "type": "int",
+            "help": "Number of cells processed per block. Reduce this to use less working memory."
+          },
+          {
+            "name": "batch_key",
+            "type": "string",
+            "help": "Name of a categorical cell metadata field for batch conditioning. Omit this and other covariates if the model must support scVI query projection."
+          },
+          {
+            "name": "categorical_covariates",
+            "type": "string_vec",
+            "help": "Names of categorical metadata fields to condition on during training, in model order."
+          },
+          {
+            "name": "continuous_covariates",
+            "type": "string_vec",
+            "help": "Names of numeric metadata fields to condition on during training, in model order."
+          },
+          {
+            "name": "use_gpu",
+            "type": "bool",
+            "help": "Request one visible GPU. A GPU request fails if the device cannot be used. FALSE selects CPU execution."
+          },
+          {
+            "name": "training_partition",
+            "type": "choice",
+            "help": "Legacy keeps the original training split. All uses every cell for training and requires early_stopping FALSE."
+          },
+          {
+            "name": "batch_size",
+            "type": "int",
+            "help": "Number of cells per optimization minibatch under the controlled training partition."
+          },
+          {
+            "name": "max_optimizer_steps",
+            "type": "int",
+            "help": "Limit gradient updates under controlled training independently of the epoch limit."
+          },
+          {
+            "name": "kl_warmup_steps",
+            "type": "int",
+            "help": "Number of optimization steps over which to increase the KL regularization weight."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "space",
+            "description": "Cell coordinates in the fitted latent coordinate system for clustering or visualization."
+          },
+          {
+            "name": "model",
+            "description": "Fitted model payload linked to its training features and latent space for projecting new cells."
+          },
+          {
+            "name": "fit_summary",
+            "description": "Fit settings, cell counts and execution diagnostics for inspecting the trained model."
+          },
+          {
+            "name": "training_membership",
+            "description": "Cell assignments to the training and held-out partitions for auditing the fit."
+          },
+          {
+            "name": "optimization_trace",
+            "description": "Training diagnostics over optimization steps for assessing convergence."
+          }
+        ]
+      }
     },
     {
       "name": "peakvi_fit",
       "qualified_name": "scwblatent::peakvi_fit",
       "title": "PeakVI fit",
-      "description": "Fit a CPU or one-device GPU PeakVI model from authenticated matrix chunks and publish a contained model with a fitted latent space.",
+      "description": "Learn a PeakVI representation of peak accessibility with optional batch conditioning on CPU or one GPU.",
       "runner": ".latent_peakvi_fit",
       "dependencies": [
         {
@@ -285,35 +407,92 @@
         }
       ],
       "promotion_closure": {
-  "model": [
-    "fit_summary",
-    "model",
-    "space"
-  ],
-  "fit_summary": [
-    "fit_summary",
-    "model",
-    "space"
-  ],
-  "space": [
-    "fit_summary",
-    "model",
-    "space"
-  ]
-},
-      "params_schema": {"type": "object", "properties": {
-        "n_latent": {"type": "integer", "minimum": 2, "maximum": 1024, "default": 20},
-        "n_layers": {"type": "integer", "minimum": 1, "maximum": 16, "default": 2},
-        "n_hidden": {"type": "integer", "minimum": 1, "maximum": 8192, "default": 256},
-        "dropout": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.2},
-        "max_epochs": {"type": "integer", "minimum": 1, "maximum": 10000, "default": 500},
-        "lr": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.001},
-        "early_stopping": {"type": "boolean", "default": true},
-        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647, "default": 1},
-        "chunk_size": {"type": "integer", "minimum": 1, "maximum": 4096, "default": 256},
-        "batch_key": {"type": "null", "default": null},
-        "use_gpu": {"type": "boolean", "default": false}
-      }, "additionalProperties": false},
+        "model": [
+          "fit_summary",
+          "model",
+          "space"
+        ],
+        "fit_summary": [
+          "fit_summary",
+          "model",
+          "space"
+        ],
+        "space": [
+          "fit_summary",
+          "model",
+          "space"
+        ]
+      },
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "n_latent": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 1024,
+            "default": 20
+          },
+          "n_layers": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 2
+          },
+          "n_hidden": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192,
+            "default": 256
+          },
+          "dropout": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.2
+          },
+          "max_epochs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "default": 500
+          },
+          "lr": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "default": 0.001
+          },
+          "early_stopping": {
+            "type": "boolean",
+            "default": true
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 1
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 256
+          },
+          "batch_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "default": null
+          },
+          "use_gpu": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
       "inputs": [
         {
           "name": "matrix",
@@ -356,13 +535,113 @@
           "table_type": "peakvi_fit_summary",
           "entity_kind": "generic"
         }
+      ],
+      "public_interface": {
+        "intent": [
+          "peakvi",
+          "fit"
+        ],
+        "inputs": [
+          {
+            "name": "matrix",
+            "label": "Matrix",
+            "help": "Peak-by-cell accessibility counts for training. Keep the ordered features for future queries."
+          }
+        ],
+        "parameters": [
+          {
+            "name": "n_latent",
+            "type": "int",
+            "help": "Number of latent coordinates learned for each cell. Sets the dimension of the output space."
+          },
+          {
+            "name": "n_layers",
+            "type": "int",
+            "help": "Number of hidden layers in the neural network."
+          },
+          {
+            "name": "n_hidden",
+            "type": "int",
+            "help": "Number of hidden units per layer. Larger networks need more memory and training data."
+          },
+          {
+            "name": "dropout",
+            "type": "dbl",
+            "help": "Fraction of hidden activations dropped during training for regularization."
+          },
+          {
+            "name": "max_epochs",
+            "type": "int",
+            "help": "Upper limit on passes over the training data. Early stopping can end training sooner."
+          },
+          {
+            "name": "lr",
+            "type": "dbl",
+            "help": "Optimizer learning rate. Smaller steps can stabilize training but slow convergence."
+          },
+          {
+            "name": "early_stopping",
+            "type": "bool",
+            "help": "Allow the trainer to end optimization when validation performance stops improving."
+          },
+          {
+            "name": "seed",
+            "type": "int",
+            "help": "Random seed for reproducible sampling or initialization under the same runtime."
+          },
+          {
+            "name": "chunk_size",
+            "type": "int",
+            "help": "Number of cells processed per block. Reduce this to use less working memory."
+          },
+          {
+            "name": "batch_key",
+            "type": "string",
+            "help": "Categorical cell metadata field for conditioning PeakVI on batch. Supply a nonempty label for every training cell. Omit for an unbatched model."
+          },
+          {
+            "name": "use_gpu",
+            "type": "bool",
+            "help": "Request one visible GPU. A GPU request fails if the device cannot be used. FALSE selects CPU execution."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "space",
+            "description": "Cell coordinates in the fitted latent coordinate system for clustering or visualization."
+          },
+          {
+            "name": "model",
+            "description": "Fitted model payload linked to its training features and latent space for projecting new cells."
+          },
+          {
+            "name": "fit_summary",
+            "description": "Fit settings, cell counts and execution diagnostics for inspecting the trained model."
+          }
+        ]
+      },
+      "registry_reads": [
+        {
+          "name": "cell_metadata",
+          "kind": "ordered_cell_metadata",
+          "matrix_input": "matrix",
+          "field_parameters": [
+            {
+              "parameter": "batch_key",
+              "role": "categorical",
+              "cardinality": "zero_or_one"
+            }
+          ],
+          "row_order": "matrix_effective_cell_order_v1",
+          "missing_value_policy": "preserve_null_v1"
+        }
       ]
     },
     {
       "name": "peakvi_project",
       "qualified_name": "scwblatent::peakvi_project",
       "title": "PeakVI transfer projection",
-      "description": "Project disjoint query cells through an authenticated transferred PeakVI model without joint refitting.",
+      "description": "Project disjoint cells into the fitted PeakVI space without training. Match the reference peak order and batch categories.",
       "runner": ".latent_peakvi_project",
       "dependencies": [
         {
@@ -374,26 +653,60 @@
         }
       ],
       "promotion_closure": {
-  "projection_summary": [
-    "projection_summary",
-    "space"
-  ],
-  "space": [
-    "projection_summary",
-    "space"
-  ]
-},
-      "params_schema": {"type": "object", "properties": {
-        "space_id_out": {"type": "string", "minLength": 1},
-        "overwrite": {"type": "boolean", "enum": [false], "default": false},
-        "chunk_size": {"type": "integer", "minimum": 1, "maximum": 4096,
-          "default": 256},
-        "batch_key": {"type": "null", "default": null},
-        "use_gpu": {"type": "boolean", "default": false},
-        "pickle_execution_trust": {"type": "string",
-          "enum": ["operator_verified_source_v1"]}
-      }, "required": ["space_id_out", "pickle_execution_trust"],
-        "additionalProperties": false},
+        "projection_summary": [
+          "projection_summary",
+          "space"
+        ],
+        "space": [
+          "projection_summary",
+          "space"
+        ]
+      },
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "space_id_out": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 256
+          },
+          "batch_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "default": null
+          },
+          "use_gpu": {
+            "type": "boolean",
+            "default": false
+          },
+          "pickle_execution_trust": {
+            "type": "string",
+            "enum": [
+              "operator_verified_source_v1"
+            ]
+          }
+        },
+        "required": [
+          "space_id_out",
+          "pickle_execution_trust"
+        ],
+        "additionalProperties": false
+      },
       "inputs": [
         {
           "name": "model",
@@ -449,6 +762,82 @@
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
         }
+      ],
+      "public_interface": {
+        "intent": [
+          "peakvi",
+          "project"
+        ],
+        "inputs": [
+          {
+            "name": "model",
+            "label": "Model",
+            "help": "Fitted model reference from the corresponding training operation. The original model payload must be available."
+          },
+          {
+            "name": "query_matrix",
+            "label": "Query matrix",
+            "help": "Query counts with the same feature IDs in the same order as training and distinct query cell IDs."
+          }
+        ],
+        "parameters": [
+          {
+            "name": "space_id_out",
+            "type": "string",
+            "help": "Identifier for the derived cell embedding. Use a distinct name to keep parallel results."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "help": "Must remain FALSE. Choose a new space ID for each projection."
+          },
+          {
+            "name": "chunk_size",
+            "type": "int",
+            "help": "Number of cells processed per block. Reduce this to use less working memory."
+          },
+          {
+            "name": "batch_key",
+            "type": "string",
+            "help": "Use the same metadata field as training, with only previously fitted labels. Omit for a model trained without batch conditioning."
+          },
+          {
+            "name": "use_gpu",
+            "type": "bool",
+            "help": "Request one visible GPU. A GPU request fails if the device cannot be used. FALSE selects CPU execution."
+          },
+          {
+            "name": "pickle_execution_trust",
+            "type": "choice",
+            "help": "Loading a serialized model can execute code. Supply operator_verified_source_v1 only after independently verifying the model origin."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "space",
+            "description": "Cell coordinates in the fitted latent coordinate system for clustering or visualization."
+          },
+          {
+            "name": "projection_summary",
+            "description": "Query projection provenance and device information for checking how coordinates were obtained."
+          }
+        ]
+      },
+      "registry_reads": [
+        {
+          "name": "cell_metadata",
+          "kind": "ordered_cell_metadata",
+          "matrix_input": "query_matrix",
+          "field_parameters": [
+            {
+              "parameter": "batch_key",
+              "role": "categorical",
+              "cardinality": "zero_or_one"
+            }
+          ],
+          "row_order": "matrix_effective_cell_order_v1",
+          "missing_value_policy": "preserve_null_v1"
+        }
       ]
     },
     {
@@ -467,21 +856,41 @@
         }
       ],
       "promotion_closure": {
-  "union_summary": [
-    "space",
-    "union_summary"
-  ],
-  "space": [
-    "space",
-    "union_summary"
-  ]
-},
-      "params_schema": {"type": "object", "properties": {
-        "space_id_out": {"type": "string", "minLength": 1},
-        "overwrite": {"type": "boolean", "enum": [false], "default": false},
-        "chunk_size": {"type": "integer", "minimum": 1,
-          "maximum": 4096, "default": 256}
-      }, "required": ["space_id_out"], "additionalProperties": false},
+        "union_summary": [
+          "space",
+          "union_summary"
+        ],
+        "space": [
+          "space",
+          "union_summary"
+        ]
+      },
+      "params_schema": {
+        "type": "object",
+        "properties": {
+          "space_id_out": {
+            "type": "string",
+            "minLength": 1
+          },
+          "overwrite": {
+            "type": "boolean",
+            "enum": [
+              false
+            ],
+            "default": false
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 256
+          }
+        },
+        "required": [
+          "space_id_out"
+        ],
+        "additionalProperties": false
+      },
       "inputs": [
         {
           "name": "reference_space",
@@ -620,7 +1029,64 @@
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
         }
-      ]
+      ],
+      "public_interface": {
+        "intent": [
+          "model",
+          "bound",
+          "latent",
+          "union"
+        ],
+        "inputs": [
+          {
+            "name": "reference_space",
+            "label": "Reference space",
+            "help": "Coordinates from the retained model fit. Supply the original reference space ID."
+          },
+          {
+            "name": "query_space",
+            "label": "Query space",
+            "help": "Coordinates for disjoint query cells projected by the same model."
+          },
+          {
+            "name": "model",
+            "label": "Model",
+            "help": "Fitted model reference from the corresponding training operation. The original model payload must be available."
+          },
+          {
+            "name": "projection_summary",
+            "label": "Projection summary",
+            "help": "Retained projection report from the query producer. Pass its artifact reference to preserve lineage."
+          }
+        ],
+        "parameters": [
+          {
+            "name": "space_id_out",
+            "type": "string",
+            "help": "Identifier for the derived cell embedding. Use a distinct name to keep parallel results."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "help": "Must remain FALSE. The union requires a fresh destination space."
+          },
+          {
+            "name": "chunk_size",
+            "type": "int",
+            "help": "Number of cells processed per block. Reduce this to use less working memory."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "space",
+            "description": "Reference and projected cells stacked in the shared latent coordinates without refitting."
+          },
+          {
+            "name": "union_summary",
+            "description": "Reference and projected cell counts and model linkage for checking the combined space."
+          }
+        ]
+      }
     },
     {
       "name": "scvi_project",
@@ -638,15 +1104,15 @@
         }
       ],
       "promotion_closure": {
-  "projection_summary": [
-    "projection_summary",
-    "space"
-  ],
-  "space": [
-    "projection_summary",
-    "space"
-  ]
-},
+        "projection_summary": [
+          "projection_summary",
+          "space"
+        ],
+        "space": [
+          "projection_summary",
+          "space"
+        ]
+      },
       "params_schema": {
         "type": "object",
         "properties": {
@@ -756,7 +1222,77 @@
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
         }
-      ]
+      ],
+      "public_interface": {
+        "intent": [
+          "scvi",
+          "project"
+        ],
+        "inputs": [
+          {
+            "name": "query_matrix",
+            "label": "Query matrix",
+            "help": "Query counts with the same feature IDs in the same order as training and distinct query cell IDs."
+          },
+          {
+            "name": "model",
+            "label": "Model",
+            "help": "Reference to a trusted scVI fit trained without batch, label or covariate fields."
+          }
+        ],
+        "parameters": [
+          {
+            "name": "space_id_out",
+            "type": "string",
+            "help": "Identifier for the derived cell embedding. Use a distinct name to keep parallel results."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "help": "Must remain FALSE. Choose a new space ID for each projection."
+          },
+          {
+            "name": "chunk_size",
+            "type": "int",
+            "help": "Number of cells processed per block. Reduce this to use less working memory."
+          },
+          {
+            "name": "batch_key",
+            "type": "list",
+            "help": "Leave NULL. Query projection requires an scVI model trained without batch, label or covariate fields."
+          },
+          {
+            "name": "use_gpu",
+            "type": "bool",
+            "help": "Request one visible GPU. A GPU request fails if the device cannot be used. FALSE selects CPU execution."
+          },
+          {
+            "name": "pickle_execution_trust",
+            "type": "choice",
+            "help": "Loading a serialized model can execute code. Supply operator_verified_source_v1 only after independently verifying the model origin."
+          },
+          {
+            "name": "query_batch_size",
+            "type": "int",
+            "help": "Number of query cells processed together during inference. Lower this to reduce device memory use."
+          },
+          {
+            "name": "sampling_seed",
+            "type": "int",
+            "help": "Random seed for sampling latent representations or decoded expression in query inference."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "space",
+            "description": "Cell coordinates in the fitted latent coordinate system for clustering or visualization."
+          },
+          {
+            "name": "projection_summary",
+            "description": "Query projection provenance and device information for checking how coordinates were obtained."
+          }
+        ]
+      }
     },
     {
       "name": "scvi_project_decode",
@@ -785,22 +1321,22 @@
         }
       ],
       "promotion_closure": {
-  "projection_summary": [
-    "normalized_expression",
-    "projection_summary",
-    "space"
-  ],
-  "space": [
-    "normalized_expression",
-    "projection_summary",
-    "space"
-  ],
-  "normalized_expression": [
-    "normalized_expression",
-    "projection_summary",
-    "space"
-  ]
-},
+        "projection_summary": [
+          "normalized_expression",
+          "projection_summary",
+          "space"
+        ],
+        "space": [
+          "normalized_expression",
+          "projection_summary",
+          "space"
+        ],
+        "normalized_expression": [
+          "normalized_expression",
+          "projection_summary",
+          "space"
+        ]
+      },
       "params_schema": {
         "type": "object",
         "properties": {
@@ -882,20 +1418,20 @@
         }
       ],
       "retained_parameters": [
-  {
-    "name": "output_matrix_id",
-    "source": "effective_parameter_value",
-    "parameter": "output_matrix_id",
-    "required": true
-  },
-  {
-    "name": "matrix_layer",
-    "source": "output_meta",
-    "output": "normalized_expression",
-    "field": "matrix_layer_semantics_v1",
-    "required": true
-  }
-],
+        {
+          "name": "output_matrix_id",
+          "source": "effective_parameter_value",
+          "parameter": "output_matrix_id",
+          "required": true
+        },
+        {
+          "name": "matrix_layer",
+          "source": "output_meta",
+          "output": "normalized_expression",
+          "field": "matrix_layer_semantics_v1",
+          "required": true
+        }
+      ],
       "outputs": [
         {
           "name": "space",
@@ -952,7 +1488,92 @@
           "overwrite_parameter": "overwrite",
           "transaction_scope": "promotion_group_v1"
         }
-      ]
+      ],
+      "public_interface": {
+        "intent": [
+          "scvi",
+          "project",
+          "decode"
+        ],
+        "inputs": [
+          {
+            "name": "query_matrix",
+            "label": "Query matrix",
+            "help": "Query counts with the same feature IDs in the same order as training and distinct query cell IDs."
+          },
+          {
+            "name": "model",
+            "label": "Model",
+            "help": "Reference to a trusted scVI fit trained without batch, label or covariate fields."
+          }
+        ],
+        "parameters": [
+          {
+            "name": "space_id_out",
+            "type": "string",
+            "help": "Identifier for the derived cell embedding. Use a distinct name to keep parallel results."
+          },
+          {
+            "name": "overwrite",
+            "type": "bool",
+            "help": "Must remain FALSE. Use fresh identifiers for the projected space and decoded matrix."
+          },
+          {
+            "name": "chunk_size",
+            "type": "int",
+            "help": "Number of cells processed per block. Reduce this to use less working memory."
+          },
+          {
+            "name": "batch_key",
+            "type": "list",
+            "help": "Leave NULL. Query projection requires an scVI model trained without batch, label or covariate fields."
+          },
+          {
+            "name": "use_gpu",
+            "type": "bool",
+            "help": "Request one visible GPU. A GPU request fails if the device cannot be used. FALSE selects CPU execution."
+          },
+          {
+            "name": "pickle_execution_trust",
+            "type": "choice",
+            "help": "Loading a serialized model can execute code. Supply operator_verified_source_v1 only after independently verifying the model origin."
+          },
+          {
+            "name": "query_batch_size",
+            "type": "int",
+            "help": "Number of query cells processed together during inference. Lower this to reduce device memory use."
+          },
+          {
+            "name": "sampling_seed",
+            "type": "int",
+            "help": "Random seed for sampling latent representations or decoded expression in query inference."
+          },
+          {
+            "name": "posterior_samples",
+            "type": "int",
+            "help": "Number of posterior samples per cell used to estimate normalized gene expression."
+          },
+          {
+            "name": "output_matrix_id",
+            "type": "string",
+            "help": "Identifier for the new matrix in the bundle. Choose an unused name."
+          }
+        ],
+        "outputs": [
+          {
+            "name": "space",
+            "description": "Cell coordinates in the fitted latent coordinate system for clustering or visualization."
+          },
+          {
+            "name": "normalized_expression",
+            "description": "Model-decoded normalized gene expression by query cell. Values are estimates on the decoded scale."
+          },
+          {
+            "name": "projection_summary",
+            "description": "Query projection provenance and device information for checking how coordinates were obtained."
+          }
+        ]
+      }
     }
   ]
 }
